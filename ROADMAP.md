@@ -147,13 +147,30 @@ The user's request: "a Selection Colors section when selecting an element that s
 ### Color variables: done (2026-11-25)
 "It would be great to be able to add more variable colors, so users can have somewhat of a DS within this tool to help with creating realistic prototypes/screens." Agreed ("go with your picks"): colors only; no light/dark modes; a flat list (no groups yet); the app's own variables can be changed too. `variables.js` (overlay), `readVars`/`writeVars` + Push/Undo hand-off in runner.js, the Variables section in panel.js, `kind: "variable"` (apply-edits rule 14). `tests/variables.mjs` (sample copy, `COPY=`), `tests/varsrunner.mjs` (no browser). Follow-ups the same day (the user): the panel list shows 3 then "See all"; colour menus get Variables / Recent tabs, one variable per row with its name; Selection colors shows variable names; a preview tile beside the picker's hex field. Real-push QA (`tests/realqa.mjs`) passed after two fixes (Google fonts tagged as local; `inside` for untagged icons). Later, if wanted: groups (`gray/100`), number variables (spacing, radius), modes, ⌘Z for variable edits, renaming a variable that's in use.
 
-## Choose next (as of 2026-11-27; ask the user)
+## Choose next (as of 2026-11-28: "Any React dev server" below comes first, agreed with the user)
 Items 1–10 are done. Options, with my suggestion first:
 1. **Breakpoint frames** (below): desktop / tablet / phone side by side. The biggest change left: plan it with the user before building.
 2. **B3e Preview in page:** the canvas version swapped into its real spot before Push (see B3 plan above).
 3. **A version switcher** for designs dropped onto the page (←/→ between versions; see "Drag designs into the page").
 4. **Image Crop mode** (the user rarely uses it).
 The small known gaps (mixed text on canvas copies, rotated selection frames, "All like this" previews of mixed text) were fixed 2026-11-27 (see Done).
+
+## Any React dev server (the user's goal, 2026-11-27/28)
+The user wants to use Edit Mode on any new project they start with Claude Code, and at a future job on a codebase they don't control: so any React app (Next.js especially), not only React + Vite, ideally with nothing added to the project. Agreed order: a spike first, then build, then a `/edit-mode` command (packaged as a Claude Code plugin) that sets it up anywhere. Breakpoint frames come after.
+
+### Spike results (2026-11-28; code in `spike/any-react/`)
+Tested on a fresh Next.js 16.4 app (Turbopack, React 19.2: an App Router page that's a server component, a client component, a Pages Router page) and on the Vite apps.
+1. **Where an element comes from, without the Vite plugin: yes, exactly.** React 19 keeps, on every element's fiber, the stack of the JSX call that made it (`_debugStack`). Its first frame after React's own points into the built chunk, and the chunk's source map turns it into the original `file:line:col`, the same format the plugin writes to `data-src`. It works for server components too: their frames point at the server chunk on disk (`about://React/Server/file:///…/.next/dev/server/chunks/…`), whose `.map` sits beside it. All Next.js cases resolved to the exact `<tag` position. On the Payloom Console (Vite, 637 elements) it matched the plugin on all 528 elements from the project's code; 106 are library icons (no own source, same as today: `inside`); 3 aren't React. A whole page takes about 0.5s in Node (maps cached), so labelling can happen once per load plus on changes. React 18 keeps `_debugSource` instead (untested; a fallback).
+2. **Adding Edit Mode to the page, with nothing added to the project: yes.** A small proxy in front of the dev server (`proxy.mjs`, no dependencies) adds one script as the first thing in `<head>`; it ran before the app on both Next.js and Vite, and the apps worked normally through it (a client component's state, hot reload over the piped websocket). Next.js needed nothing special (the Host header is rewritten to the dev server's).
+3. **Holding hot reloads while editing: yes, from the page.** The added script wraps `WebSocket` before the app connects and holds the dev server's hot-reload messages while a flag is on (`probe.js`); turning it off replays them in order. Next.js: an edit stayed off the page for 5s, then appeared within ~0.2s of release. Vite: same (the held message there was a full reload, replayed as a reload, which matches what the plugin does today).
+
+### Plan from here (proposed, not yet agreed)
+1. A standalone helper (`npx edit-mode` / the Claude Code plugin's command): the proxy, plus the plugin's middleware and runner (Push, Undo, canvas, variables, assets, status) moved out of `plugin.js` so both use them. The Vite plugin keeps working on top of it.
+2. Labelling from React: the helper resolves stack frames to `file:line:col` (source maps, cached) and the overlay writes `data-src` itself on Edit Mode on and for new nodes, so the rest of the overlay doesn't change. Fallback when a frame can't be resolved: the nearest labelled ancestor + a description (as `inside` today).
+3. Hot-reload hold in the page (replaces the plugin's `handleHotUpdate` freeze).
+4. Package as a Claude Code plugin (one install, a command that starts the helper on the project's dev server and opens the page); `npx` as a second way in.
+5. Test on the three Vite apps, a Next.js App Router app and a Pages Router app, with one real Push each.
+Open questions: Next.js's own CSS (CSS Modules, Tailwind) for Push is Claude's job as today; dev servers on HTTPS or a custom host; React 18 apps.
 
 ## Later (agreed with the user, 2026-11-18)
 
