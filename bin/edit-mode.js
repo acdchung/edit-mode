@@ -22,7 +22,7 @@ const claudePath = flag('claude');
 const given = args[0];
 
 const reachable = (url) => fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(1500) }).then(() => true, () => false);
-const free = (p) => new Promise((ok) => { const s = net.createServer().once('error', () => ok(false)).once('listening', () => s.close(() => ok(true))).listen(p); });
+const free = (p) => new Promise((ok) => { const s = net.createServer().once('error', () => ok(false)).once('listening', () => s.close(() => ok(true))).listen(p, 'localhost'); });
 
 let target;
 if (given) target = /^\d+$/.test(given) ? `http://localhost:${given}` : given;
