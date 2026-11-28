@@ -147,8 +147,9 @@ The user's request: "a Selection Colors section when selecting an element that s
 ### Color variables: done (2026-11-25)
 "It would be great to be able to add more variable colors, so users can have somewhat of a DS within this tool to help with creating realistic prototypes/screens." Agreed ("go with your picks"): colors only; no light/dark modes; a flat list (no groups yet); the app's own variables can be changed too. `variables.js` (overlay), `readVars`/`writeVars` + Push/Undo hand-off in runner.js, the Variables section in panel.js, `kind: "variable"` (apply-edits rule 14). `tests/variables.mjs` (sample copy, `COPY=`), `tests/varsrunner.mjs` (no browser). Follow-ups the same day (the user): the panel list shows 3 then "See all"; colour menus get Variables / Recent tabs, one variable per row with its name; Selection colors shows variable names; a preview tile beside the picker's hex field. Real-push QA (`tests/realqa.mjs`) passed after two fixes (Google fonts tagged as local; `inside` for untagged icons). Later, if wanted: groups (`gray/100`), number variables (spacing, radius), modes, ⌘Z for variable edits, renaming a variable that's in use.
 
-## Choose next (as of 2026-11-28: "Any React dev server" below comes first, agreed with the user)
-Items 1–10 are done. Options, with my suggestion first:
+## Choose next (as of 2026-11-28; ask the user)
+Items 1–10 and "Any React dev server" are done. Building is paused while the user makes portfolio videos and a write-up. Options, in suggested order:
+0. **A real Push on a Tailwind project** (one Claude run on a throwaway copy): the likeliest stack at a job, untested.
 1. **Breakpoint frames** (below): desktop / tablet / phone side by side. The biggest change left: plan it with the user before building.
 2. **B3e Preview in page:** the canvas version swapped into its real spot before Push (see B3 plan above).
 3. **A version switcher** for designs dropped onto the page (←/→ between versions; see "Drag designs into the page").
