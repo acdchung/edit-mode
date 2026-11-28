@@ -108,6 +108,7 @@ While edit mode is on (and while Claude works), hot reload is paused so file sav
 
 ## Files
 
+- `bin/edit-mode.js`, `src/proxy.js`: the helper in front of any React dev server; `src/server.js`: the routes it shares with the plugin; `src/locate.js` and `src/overlay/labels.js`: where each element comes from; `plugin/`: the Claude Code plugin (`/edit-mode`)
 - `src/plugin.js`: the Vite plugin (tagging, overlay injection, hot-reload pause, push/undo endpoints)
 - `src/tag-source.js`: adds `data-src="file:line:col"` to every HTML-style JSX tag
 - `src/runner.js`: writes the handoff batch, runs Claude, snapshots and undo

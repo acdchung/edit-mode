@@ -14,5 +14,6 @@
     "vite",
     "figma",
     "visual-editing"
-  ]
+  ],
+  "license": "MIT"
 }

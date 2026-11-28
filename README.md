@@ -11,9 +11,11 @@ Designers work in Figma, but people use the product, which is code. Every handof
 - **Design something new.** Frames, auto layout and text, with real components pasted in from the page.
 - **Push.** Edit Mode compares your design with the code, lists exactly what changed, and has Claude Code rewrite your source with your project's own components and tokens. **Undo** puts the files back.
 
-It runs only on the dev server; nothing ships in `vite build`.
+It works on React apps, Next.js and Vite included. It runs only in development; nothing ships in your production build.
 
-## Try it
+**[Use it on your own project](#use-it-on-your-own-project)** · [Try the demo](#try-the-demo) · [Full guide](docs/GUIDE.md)
+
+## Try the demo
 
 You need [Node.js](https://nodejs.org) 18 or newer. Push also needs [Claude Code](https://claude.com/claude-code) installed and logged in; everything else works without it.
 
@@ -36,20 +38,22 @@ The repo has three example apps, all fictional: `console-app/` (a payroll review
 
 ## Use it on your own project
 
-Works on React apps in development (Next.js, Vite; React 18 and 19). Nothing is added to the project except a git-ignored `.editmode/` folder.
+You need a React 18 or 19 app on Next.js or Vite, running its development server.
 
-**With Claude Code:** install the plugin once (inside Claude Code), then run `/edit-mode` in any project:
+**With Claude Code (recommended):** install the plugin once (inside Claude Code), then run `/edit-mode` in any project. It starts your app if needed and gives you an address to open; press **⌥E** there.
 
 ```
 /plugin marketplace add acdchung/edit-mode
 /plugin install edit-mode@edit-mode
 ```
 
-**Without the plugin:** start your dev server, then, in the project's folder, run this with its port and open the address it prints:
+**From a terminal:** start your dev server, then, in the project's folder, run this with its port and open the address it prints:
 
 ```sh
 npx --yes github:acdchung/edit-mode 3000
 ```
+
+Both of these run a small helper in front of your dev server, so nothing is installed into the project. Edit Mode keeps its working files in a git-ignored `.editmode/` folder.
 
 **As a Vite plugin** (React + Vite): `npm install --save-dev github:acdchung/edit-mode`, then in `vite.config.js`:
 
@@ -62,6 +66,12 @@ export default defineConfig({
 ```
 
 Add an `EDITMODE.md` with your team's conventions (see the [guide](docs/GUIDE.md)), or let the Push dialog draft one.
+
+**Good to know**
+
+- Push runs Claude Code in your project: it sends code to Claude and edits your files. On a company codebase, check that's allowed first.
+- The helper answers only on your own computer, and changes can be requested only from the page it serves.
+- Tested in Chrome on a Mac, with plain CSS and CSS Modules. Not tested yet: Tailwind, monorepos, HTTPS dev servers, Safari and Firefox. Webpack setups other than Next.js aren't supported.
 
 ## How it was built
 
@@ -85,3 +95,7 @@ I'm Andrew Chung, a product designer. I designed and built Edit Mode on my own, 
 | ⌘↵ | Push |
 
 The [full guide](docs/GUIDE.md) covers every shortcut, the panel, the canvas, Push, `EDITMODE.md` and how the code is laid out.
+
+## License
+
+[MIT](LICENSE). Edit Mode includes the [Geist](src/overlay/fonts/Geist-OFL.txt) font (SIL Open Font License) and icons from [Lucide](src/overlay/Lucide-LICENSE.txt) (ISC, with parts from Feather under MIT).
