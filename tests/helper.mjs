@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const { APP, DEV, COPY } = process.env;
 if (!APP || !DEV || !COPY) throw new Error('Set APP=next|vite, DEV=<dev server port>, COPY=<app folder>');
+if (!COPY.includes('/scratchpad/')) throw new Error('COPY must be a scratchpad copy: this deletes its .editmode and edits its source');
 const HELPER = +DEV + 100;
 const cfg = APP === 'next'
   ? { file: 'app/page.js', title: '.title', titleSrc: 'app/page.js:8:7', from: 'Server-rendered title', expect: { '.title': 'app/page.js:8:7', '.body strong': 'app/page.js:9:39', '.item .badge': 'app/page.js:12:54', '.counter-btn': 'components/Counter.js:9:7', '.page': 'app/page.js:7:5' } }

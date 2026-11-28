@@ -1,0 +1,18 @@
+{
+  "name": "edit-mode",
+  "version": "0.2.0",
+  "description": "Figma-style visual editing on your running React app (Next.js, Vite and other React dev servers). Push turns the edits into code with Claude Code.",
+  "author": {
+    "name": "acdchung"
+  },
+  "homepage": "https://github.com/acdchung/edit-mode",
+  "repository": "https://github.com/acdchung/edit-mode",
+  "keywords": [
+    "design",
+    "react",
+    "nextjs",
+    "vite",
+    "figma",
+    "visual-editing"
+  ]
+}

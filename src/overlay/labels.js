@@ -7,8 +7,10 @@
 
 import { ATTR } from './util.js';
 
-// React's own frames (the JSX runtime, the server-components client), skipped by name or file.
-const SKIP = /\bat (?:exports\.|Object\.)?(?:jsxDEV|jsxs?|createElement|fakeJSXCallSite|react_stack_bottom_frame)\b|\/node_modules\/|react-server-dom|react-dom_|react_jsx|jsx-dev-runtime/;
+// The JSX call itself (by name): the frame after it made the element. When that frame is in a
+// library, the element is the library's (no label), so don't look further up the stack.
+const JSX_CALL = /\bat (?:\w+\.)*(?:jsxDEV|jsxs?|createElement|fakeJSXCallSite)\b/;
+const ours = new WeakMap(); // el → the label written here (a hot reload can move its line)
 const cache = new Map(); // frame → "file:line:col" | null
 let fiberKey = null;
 
@@ -19,14 +21,26 @@ function fiberOf(el) {
   fiberKey = k;
   return el[k];
 }
-// The frame of the JSX call that made it (the first frame that isn't React's own).
-function frameOf(el) {
+// React keeps two fibers per element and the DOM node may point at the older one: the
+// current one holds the props the node shows.
+function currentFiber(el) {
   const f = fiberOf(el);
+  const props = f && el[fiberKey.replace('Fiber', 'Props')];
+  return f && f.memoizedProps !== props && f.alternate?.memoizedProps === props ? f.alternate : f;
+}
+// The frame of the code that made it.
+function frameOf(el) {
+  const f = currentFiber(el);
   if (!f) return null;
   const s = f._debugSource;
   if (s?.fileName) return { direct: s }; // React 18
   const lines = String(f._debugStack?.stack || '').split('\n').slice(1);
-  return lines.find((l) => /\d+:\d+\)?\s*$/.test(l) && !SKIP.test(l))?.trim() || null;
+  return lines.find((l) => /:\d+:\d+\)?\s*$/.test(l) && !JSX_CALL.test(l))?.trim() || null;
+}
+function put(el, v) {
+  if (!v) { if (ours.has(el)) { el.removeAttribute(ATTR); ours.delete(el); } return; }
+  ours.set(el, v);
+  if (el.getAttribute(ATTR) !== v) el.setAttribute(ATTR, v);
 }
 
 const ROOT = () => (window.__EDIT_MODE__?.root || '').replace(/\/$/, '');
@@ -36,11 +50,11 @@ let busy = null;
 async function label(nodes) {
   const want = new Map(); // frame → [el…]
   for (const el of nodes) {
-    if (el.hasAttribute(ATTR) || el.closest('edit-mode-root, [data-em-canvas]')) continue;
+    if ((el.hasAttribute(ATTR) && !ours.has(el)) || el.closest('edit-mode-root, [data-em-canvas]')) continue;
     const fr = frameOf(el);
     if (!fr) continue;
-    if (fr.direct) { const v = rel18(fr.direct); if (v) el.setAttribute(ATTR, v); continue; }
-    if (cache.has(fr)) { const v = cache.get(fr); if (v) el.setAttribute(ATTR, v); continue; }
+    if (fr.direct) { put(el, rel18(fr.direct)); continue; }
+    if (cache.has(fr)) { put(el, cache.get(fr)); continue; }
     (want.get(fr) || want.set(fr, []).get(fr)).push(el);
   }
   if (!want.size) return;
@@ -52,7 +66,7 @@ async function label(nodes) {
   } catch { return; }
   frames.forEach((fr, i) => {
     cache.set(fr, sources[i] ?? null);
-    if (sources[i]) for (const el of want.get(fr)) if (el.isConnected && !el.hasAttribute(ATTR)) el.setAttribute(ATTR, sources[i]);
+    for (const el of want.get(fr)) if (el.isConnected) put(el, sources[i]);
   });
 }
 
@@ -80,12 +94,12 @@ export function startLabels() {
   for (const ms of [500, 2000]) setTimeout(labelAll, ms);
   return busy;
 }
-// Label everything not labelled yet (also when Edit Mode turns on).
+// Label everything, afresh (also when Edit Mode turns on: hot reloads since then moved lines).
 // Waits (up to 5s) for React to have started on the page, so a reload's canvas isn't
 // matched to a page with no labels yet.
 export function labelAll() {
   if (!window.__EDIT_MODE__?.proxy) return Promise.resolve();
-  busy = (busy || Promise.resolve()).then(started).then(() => label([...document.body.querySelectorAll('*')]));
+  busy = (busy || Promise.resolve()).then(started).then(() => { cache.clear(); return label([...document.body.querySelectorAll('*')]); });
   return busy;
 }
 async function started() {

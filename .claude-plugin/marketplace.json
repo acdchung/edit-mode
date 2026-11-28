@@ -1,0 +1,13 @@
+{
+  "name": "edit-mode",
+  "owner": { "name": "acdchung" },
+  "metadata": { "description": "Edit Mode: Figma-style visual editing on your running React app; Push turns the edits into code with Claude Code." },
+  "plugins": [
+    {
+      "name": "edit-mode",
+      "source": "./plugin",
+      "description": "Open your React app's dev server with Edit Mode: select, restyle, move and redesign on the live page or a canvas, then Push to have Claude Code write the changes into your code.",
+      "category": "design"
+    }
+  ]
+}

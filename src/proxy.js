@@ -12,6 +12,8 @@ import net from 'node:net';
 import { join } from 'node:path';
 import { BASE, createRoutes } from './server.js';
 
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
+
 export function startProxy({ target, port, root, publicDir = join(root, 'public'), claudePath, log = console.log }) {
   const dev = new URL(target); // the dev server, e.g. http://localhost:3000
   const routes = createRoutes({ root, publicDir, claudePath, log, devServer: dev.origin });
@@ -19,6 +21,8 @@ export function startProxy({ target, port, root, publicDir = join(root, 'public'
   const TAGS = `<script>window.__EDIT_MODE__=${config}</script><script src="${BASE}/hold.js"></script><script type="module" src="${BASE}/main.js"></script>`;
 
   const server = http.createServer(async (req, res) => {
+    // Only this computer, by its own name (a website can point its own name at 127.0.0.1).
+    if (!LOCAL.test(req.headers.host || '')) { res.writeHead(403); return res.end('Open Edit Mode at localhost.'); }
     if (req.url.startsWith(`${BASE}/`)) {
       try {
         if (await routes.handle(req, res, req.url.slice(BASE.length))) return;
@@ -58,6 +62,7 @@ export function startProxy({ target, port, root, publicDir = join(root, 'public'
 
   // Websockets (hot reload): a raw pipe to the dev server, Host rewritten.
   server.on('upgrade', (req, socket, head) => {
+    if (!LOCAL.test(req.headers.host || '')) return socket.destroy();
     const up = net.connect(+dev.port || 80, dev.hostname, () => {
       const lines = [`${req.method} ${req.url} HTTP/${req.httpVersion}`];
       for (let i = 0; i < req.rawHeaders.length; i += 2) lines.push(`${req.rawHeaders[i]}: ${/^host$/i.test(req.rawHeaders[i]) ? dev.host : req.rawHeaders[i + 1]}`);
@@ -71,6 +76,6 @@ export function startProxy({ target, port, root, publicDir = join(root, 'public'
 
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(port, () => resolve(server));
+    server.listen(port, 'localhost', () => resolve(server));
   });
 }

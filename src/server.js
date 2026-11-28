@@ -35,6 +35,14 @@ export function createRoutes({ root, publicDir, claudePath, log, onUnfreeze = ()
       return true;
     };
 
+    // Push edits files: only the page itself may ask (another website could otherwise post here).
+    const from = req.headers.origin;
+    const site = req.headers['sec-fetch-site'];
+    if (req.method !== 'GET' && req.method !== 'HEAD'
+      && ((from && !sameHost(from, req.headers.host)) || site === 'cross-site' || site === 'same-site')) {
+      return send(403, { error: 'Not from this page.' });
+    }
+
     try {
       if (name === 'freeze' && req.method === 'POST') {
         const body = await readBody(req);
@@ -96,6 +104,10 @@ export function createRoutes({ root, publicDir, claudePath, log, onUnfreeze = ()
   }
 
   return { handle, frozen, runner };
+}
+
+function sameHost(origin, host) {
+  try { return new URL(origin).host === host; } catch { return false; }
 }
 
 function readBody(req) {

@@ -22,7 +22,7 @@ export function createLocator({ root, devServer }) {
     const disk = !/^https?:/.test(file);
     const mtime = disk ? statSync(file).mtimeMs : 0;
     const hit = maps.get(file);
-    if (hit && hit.mtime === mtime) return hit.consumer;
+    if (hit && hit.mtime === mtime && (disk || Date.now() - hit.at < 2000)) return hit.consumer;
     SourceMapConsumer ??= (await import('source-map-js')).SourceMapConsumer;
     const code = disk ? readFileSync(file, 'utf8') : await (await fetch(file)).text();
     // The file's own sourceMappingURL comment: inline (Vite) or a file beside it (Next.js).
@@ -33,7 +33,7 @@ export function createLocator({ root, devServer }) {
     else raw = await (await fetch(new URL(ref || `${file.split('?')[0]}.map`, file))).text();
     const consumer = new SourceMapConsumer(JSON.parse(raw));
     if (maps.size >= MAX_MAPS) maps.delete(maps.keys().next().value);
-    maps.set(file, { consumer, mtime });
+    maps.set(file, { consumer, mtime, at: Date.now() }); // over http the same address can hold newer code: kept briefly
     return consumer;
   }
 
@@ -61,7 +61,7 @@ export function createLocator({ root, devServer }) {
     const t = String(frame || '').trim().replace(/^at\s+/, '');
     const open = t.endsWith(')') ? t.indexOf(' (') : -1;
     const where = open >= 0 ? t.slice(open + 2, -1) : t;
-    const m = /^((?:about:\/\/React\/[^/]+\/)?(?:file|https?):\/\/.+):(\d+):(\d+)$/.exec(where);
+    const m = /^((?:about:\/\/React\/[^/]+\/)?(?:file|https?|webpack-internal):\/\/.+):(\d+):(\d+)$/.exec(where);
     if (!m) return null;
     const server = /^about:\/\/React\//.test(m[1]);
     return { raw: m[1], url: m[1].replace(/^about:\/\/React\/[^/]+\//, ''), line: +m[2], col: +m[3], server, method: open >= 0 ? t.slice(0, open) : '' };
@@ -78,7 +78,7 @@ export function createLocator({ root, devServer }) {
     try {
       const res = await fetch(`${devServer}/__nextjs_original-stack-frames`, {
         method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(8000),
-        body: JSON.stringify({ frames, isServer: server, isEdgeServer: false, isAppDirectory: true }),
+        body: JSON.stringify({ frames, isServer: server, isEdgeServer: false, isAppDirectory: !list.some((f) => f.url.includes('(pages-dir-')) }),
       });
       if (!res.ok) return null;
       const out = await res.json();
@@ -97,6 +97,7 @@ export function createLocator({ root, devServer }) {
   // Our own reading of the source map next to the built code (Vite, and anything else).
   async function viaMaps(f, page) {
     let file = f.url;
+    if (file.startsWith('webpack-internal:')) return null; // only the dev server has that code (Next.js resolves it)
     if (file.startsWith('file://')) {
       if (/\?id=/.test(file)) return null; // a hot-updated server module: its code isn't the file on disk
       file = fileURLToPath(file.split('?')[0]); // a server component: the server's build on disk
@@ -118,7 +119,7 @@ export function createLocator({ root, devServer }) {
   async function locate(frames = [], page = '') {
     const parsed = frames.map(parse);
     const out = parsed.map(() => null);
-    if (isNext ?? parsed.some((f) => f && (f.server || /\/_next\//.test(f.url)))) {
+    if (isNext ?? parsed.some((f) => f && (f.server || /\/_next\/|^webpack-internal:/.test(f.url)))) {
       for (const server of [true, false]) {
         const idx = parsed.map((f, i) => (f && f.server === server ? i : -1)).filter((i) => i >= 0);
         const got = await viaNext(idx.map((i) => parsed[i]), server, page);

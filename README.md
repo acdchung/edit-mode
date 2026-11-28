@@ -34,16 +34,26 @@ Open http://localhost:5291 and press **⌥E** (Option-E). Then try this:
 
 The repo has three example apps, all fictional: `console-app/` (a payroll review screen, the main demo), `demo-app/` (a landing page) and `sample-app/` (a small test bed).
 
-## Add it to your own project
+## Use it on your own project
 
-For a React + Vite project that uses plain CSS:
+Works on React apps in development (Next.js, Vite; React 18 and 19). Nothing is added to the project except a git-ignored `.editmode/` folder.
 
-```sh
-npm install --save-dev /path/to/edit-mode
+**With Claude Code:** install the plugin once (inside Claude Code), then run `/edit-mode` in any project:
+
+```
+/plugin marketplace add acdchung/edit-mode
+/plugin install edit-mode@edit-mode
 ```
 
+**Without the plugin:** start your dev server, then, in the project's folder, run this with its port and open the address it prints:
+
+```sh
+npx --yes github:acdchung/edit-mode 3000
+```
+
+**As a Vite plugin** (React + Vite): `npm install --save-dev github:acdchung/edit-mode`, then in `vite.config.js`:
+
 ```js
-// vite.config.js
 import editMode from 'edit-mode';
 
 export default defineConfig({
@@ -51,7 +61,7 @@ export default defineConfig({
 });
 ```
 
-Run `npm run dev` as usual. Add an `EDITMODE.md` with your team's conventions (see the [guide](docs/GUIDE.md)), or let the Push dialog draft one.
+Add an `EDITMODE.md` with your team's conventions (see the [guide](docs/GUIDE.md)), or let the Push dialog draft one.
 
 ## How it was built
 
