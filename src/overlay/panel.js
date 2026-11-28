@@ -577,7 +577,7 @@ export function createPanel(ctx) {
     });
     input.addEventListener('input', () => commit(focusGroup));
     input.addEventListener('blur', () => {
-      if (input.value.trim() && input.value.trim() !== focusValue) commit(focusGroup, true); // only if you changed it
+      if (sel() && input.value.trim() && input.value.trim() !== focusValue) commit(focusGroup, true); // only if you changed it, and there's something to change
       focusGroup = null;
       refreshField(true);
     });

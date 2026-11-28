@@ -1193,6 +1193,12 @@ function init() {
   let drag = null;
   let draw = null; // a shape being placed with a tool
 
+  // Pressing on the canvas leaves the panel field you were in first, so its edit lands on what
+  // was selected, and ⌘Z and the arrow keys work on the canvas again (Figma).
+  glass.addEventListener('pointerdown', () => {
+    if (shadow.activeElement?.matches('input, textarea')) shadow.activeElement.blur();
+  });
+
   // Picking a spot on the page for a new design (B3d): the line shows where it goes.
   glass.addEventListener('pointerdown', (e) => {
     if (!state.picking || e.button !== 0 || spaceDown) return;
