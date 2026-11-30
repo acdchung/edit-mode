@@ -4,3 +4,7 @@ dist/
 .DS_Store
 *.log
 tests/**/*.png
+
+# Private notes: on this computer only, never committed
+docs/process-log.md
+portfolio-assets/

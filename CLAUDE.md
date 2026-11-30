@@ -100,6 +100,15 @@ Read this file first, then DESIGN.md (the user's design rules), ROADMAP.md (what
   - a screenshot, read back, for anything visual
 - **Before building or changing UI, read DESIGN.md.** It holds the user's taste: surfaces, type, spacing, interaction and motion rules.
 
+## Portfolio logging
+
+(For work on Edit Mode itself. Edit Mode's own Push runs, and the example apps they edit, don't log here.)
+
+- After any meaningful change (feature, design/UX change, animation tuning, a notable bug fix), append an entry to `docs/process-log.md`. Capture the *why* and the alternatives, not just the what.
+- Never edit or delete old entries.
+- Keep `docs/motion-tokens.md` as the single list of durations, easings and springs in use.
+- Save screenshots and recordings worth showing in `portfolio-assets/` with descriptive names.
+
 ## Architecture
 
 - **Two ways in (2026-11-28):** the Vite plugin (`src/plugin.js`, labels at build time) or **the helper** (`bin/edit-mode.js` → `src/proxy.js`): a proxy in front of any React dev server (Next.js, Vite without the plugin…) that adds `window.__EDIT_MODE__ = { root, proxy: true }`, `hold.js` and `main.js` as the first thing in `<head>`, answers `/@edit-mode/*` itself and pipes everything else (websockets too). Both use `src/server.js` (`createRoutes`: every `/@edit-mode/*` route, the runner, the freeze window; `onUnfreeze` is the plugin's paused-update reload).
