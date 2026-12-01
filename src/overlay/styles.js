@@ -57,7 +57,7 @@ kbd .i { width: 11px; height: 11px; flex: none; }
 .spacing.pass .sz { pointer-events: none; }
 .sz.y { cursor: ns-resize; }
 .sz.x { cursor: ew-resize; }
-.sz .fill { position: absolute; display: none; background: var(--pad); }
+.sz .fill { position: absolute; display: none; background: var(--pad); pointer-events: none; }
 .sz.on .fill { display: block; }
 .sz .bar { position: absolute; left: 50%; top: 50%; background: var(--pad-strong); border-radius: 1px;
            box-shadow: 0 0 0 1px rgba(255,255,255,.85); transform: translate(-50%, -50%); }
@@ -87,6 +87,15 @@ kbd .i { width: 11px; height: 11px; flex: none; }
 .handle[data-dir="sw"] { left: 0; top: 100%; cursor: nesw-resize; }
 .handle[data-dir="s"]  { left: 50%; top: 100%; cursor: ns-resize; }
 .handle[data-dir="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
+/* Small on screen: the handles grab only outside the edge, so all of the element moves it. */
+.frame.small .handle { pointer-events: none; }
+.frame.small:not(.passive) .handle::before { content: ''; position: absolute; width: 9px; height: 9px; pointer-events: auto; }
+.frame.small .handle:is([data-dir="n"], [data-dir="s"])::before { left: -2px; }
+.frame.small .handle:is([data-dir="e"], [data-dir="w"])::before { top: -2px; }
+.frame.small .handle[data-dir*="n"]::before { bottom: 3px; }
+.frame.small .handle[data-dir*="s"]::before { top: 3px; }
+.frame.small .handle[data-dir*="w"]::before { right: 3px; }
+.frame.small .handle[data-dir*="e"]::before { left: 3px; }
 .size { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 7px);
         background: var(--accent); color: #fff; padding: 1px 5px; border-radius: 3px;
         font: 500 10.5px/14px var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }

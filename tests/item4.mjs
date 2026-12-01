@@ -118,6 +118,9 @@ async function open(url, ready) {
   check(`at ${Math.round(zoom * 100)}% a 40px screen drag adds ${Math.round(40 / zoom)} CSS px`, (await h.css('.signup', 'column-gap')) === want, `${await h.css('.signup', 'column-gap')} vs ${want}`);
   await h.undo();
   await p.keyboard.press('Shift+Digit1'); await wait(120);
+  { const s1 = await h.rect('.signup'); await p.mouse.move(s1.x + 30, s1.y + s1.h / 2); await wait();
+    check('under 40px tall on screen: no bars (moving comes first)', s1.h >= 40 || (await h.zones()).length === 0, `${s1.h} ${(await h.zones()).length}`); }
+  await p.keyboard.press('Shift+Digit0'); await wait(120);
 
   // The Gap field's menu offers Auto (Figma's auto spacing), and only that.
   { const pick = await h.R(() => { const r = document.querySelector('edit-mode-root').shadowRoot;
@@ -196,6 +199,7 @@ async function open(url, ready) {
 
   // A block element (not auto layout) gets no handles.
   await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await wait();
+  await p.keyboard.press('Shift+Digit1'); await wait(150);
   const hero = await h.rect('.hero');
   await h.pick(hero.x + 10, hero.y + 10);
   await p.mouse.move(hero.x + 20, hero.y + 20); await wait();
@@ -215,6 +219,7 @@ async function open(url, ready) {
   let w = await h.rect('.payslip-who');
   await h.pick(w.x + w.w - 3, w.y + w.h - 3); // its own bottom padding
   check('payslip row selected', (await h.sel()) === 'payslip-who', String(await h.sel()));
+  await p.keyboard.press('Shift+Digit2'); await wait(200); w = await h.rect('.payslip-who'); // zoom to it: big enough for bars
   await p.mouse.move(w.x + w.w - 6, w.y + w.h / 2); await wait();
   let bottom = await h.zone('pad:bottom');
   check('the hidden 14px bottom padding shows as a zone', !!bottom, (await h.zones()).map((x) => x.id).join());
@@ -230,10 +235,11 @@ async function open(url, ready) {
   }
 
   // An "Auto" gap (space-between): label says Auto; dragging turns it into a fixed gap.
-  w = await h.rect('.payslip-line');
   await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await wait();
+  await p.keyboard.press('Shift+Digit1'); await wait(150); w = await h.rect('.payslip-line');
   await h.pick(w.x + w.w / 2, w.y + 2);
   check('payslip line selected', (await h.sel()) === 'payslip-line', String(await h.sel()));
+  await p.keyboard.press('Shift+Digit2'); await wait(200); w = await h.rect('.payslip-line');
   await p.mouse.move(w.x + w.w / 2, w.y + 3); await wait();
   const g = await h.zone('gap:0');
   if (g) {

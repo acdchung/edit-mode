@@ -57,6 +57,11 @@ The user's taste, written down so it isn't re-corrected. These rules cover Edit 
   Why: the panel is dense on purpose; the reason only matters at the moment you try the option.
   <!-- 2026-11-20: "idk if we even need these plain language notes ... It takes up a lot of space and adds a lot of text is my concern" -->
 
+- **Click and move come first.** Nothing drawn over an element may get in the way of selecting and dragging it. Padding and gap are grabbed only by their small purple bar, never by the whole band, and an element that's small on screen (under 96 × 40px) has no bars. Under 40px either way, the resize handles look the same but grab only outside the edge.
+  Why: moving is what you do most, and spacing can always be changed in the panel.
+  <!-- 2026-11-30: "when i hover over a small element like this button, i cannot click it to move it around. It keeps thinking i'm trying to change the padding or margin -- need to prioritize click and move, adjustments can always happen in the overlay bar" -->
+  Checked by `tests/smallmove.mjs`.
+
 - **Spacing fields (gap, padding, margin) are plain number inputs, with no preset lists.**
   <!-- 2026-11-19: "Let's remove the default options in spacing, just leave it as an input field" -->
   The one exception is the Gap field's menu, which holds a single choice, **Auto** (Figma's auto spacing), because a mode can't be typed as a number.

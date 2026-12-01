@@ -3199,6 +3199,7 @@ function init() {
     frame.hidden = many ? !shown.length : !sel || !visible(sel);
     frame.classList.toggle('group', many);
     const fr = frame.hidden ? null : many ? unionRect(shown) : placeOn(frame, sel); // the footprint (measure, spacing)
+    frame.classList.toggle('small', !!fr && Math.min(fr.width, fr.height) < 40); // its handles grab outside only (styles.js)
     if (fr && many) {
       if (frame.style.transform) { frame.style.transform = frame.style.transformOrigin = ''; sizeLabel.removeAttribute('style'); }
       place(frame, fr);

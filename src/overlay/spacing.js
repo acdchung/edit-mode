@@ -1,6 +1,8 @@
 // Padding and gap handles on the canvas (Figma). When an auto-layout frame
 // is selected and the pointer is over it, each padding side and each gap
-// between children becomes a zone you can drag:
+// between children gets a small bar you can drag. Only the bar: pressing
+// anywhere else moves the element, and an element that's small on screen
+// gets no bars at all (moving comes first; the panel has the same fields).
 //   - hover shows the value; drag changes it (one undo step)
 //   - Shift snaps to steps of 8; ⌥ sets the opposite padding side too
 //   - clicking a gap (no drag) focuses the panel's Gap field
@@ -9,13 +11,16 @@
 
 import { fmt, num, view } from './util.js';
 
-const GRAB = 10; // thinnest zone you can grab, in screen px (0 padding still gets one); its middle clears the frame's edge handles
+const GRAB = 10; // how thick a bar's grab area is, in screen px (0 padding still gets one); its middle clears the frame's edge handles
+const GRAB_LONG = 18; // how long it is, along the bar
+const SMALL_W = 96; // narrower or shorter than this on screen: no bars, the whole element moves
+const SMALL_H = 40;
 const MIN_LONG = 16; // don't offer a zone this short: the frame is too small
 const SIDES = ['top', 'right', 'bottom', 'left'];
 const OPPOSITE = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
 
 export function createSpacing({ layer, label, changes, state, focusGap, drill }) {
-  let zones = []; // what's drawn now: { id, kind, side?, axis, rect (visible), hit (grab area), value, auto? }
+  let zones = []; // what's drawn now: { id, kind, side?, axis, rect (the spacing itself), hit (grab area, around the bar), value, auto? }
   let hovered = null; // zone id under the pointer
   let drag = null; // { id, el, start, opp, x0, y0, axis, sign, group, moved, last }
 
@@ -29,6 +34,7 @@ export function createSpacing({ layer, label, changes, state, focusGap, drill })
     const [pt, pr, pb, pl] = SIDES.map((s) => num(cs.getPropertyValue(`padding-${s}`)) * z);
     const inner = { left: r.left + bl, top: r.top + bt, right: r.right - br, bottom: r.bottom - bb };
     const content = { left: inner.left + pl, top: inner.top + pt, right: inner.right - pr, bottom: inner.bottom - pb };
+    if (r.width < SMALL_W || r.height < SMALL_H) return [];
     const out = [];
     const R = (left, top, width, height) => ({ left, top, width: Math.max(0, width), height: Math.max(0, height) });
 
@@ -73,6 +79,12 @@ export function createSpacing({ layer, label, changes, state, focusGap, drill })
       if (!row && hit.height < GRAB) { hit.top -= (GRAB - hit.height) / 2; hit.height = GRAB; }
       out.push({ id: `gap:${i}`, kind: 'gap', axis: row ? 'x' : 'y', rect, hit, auto, value: auto ? Math.round(g / z) : set });
     }
+    for (const o of out) { // only the bar can be grabbed
+      const w = o.axis === 'y' ? GRAB_LONG : GRAB;
+      const h = o.axis === 'y' ? GRAB : GRAB_LONG;
+      const { left, top, width, height } = o.hit;
+      o.hit = { left: left + (width - Math.min(w, width)) / 2, top: top + (height - Math.min(h, height)) / 2, width: Math.min(w, width), height: Math.min(h, height) };
+    }
     return out;
   }
 
@@ -108,7 +120,7 @@ export function createSpacing({ layer, label, changes, state, focusGap, drill })
       node.className = `sz ${z.kind} ${z.axis}${lit.has(z.id) ? ' on' : ''}`;
       node.dataset.id = z.id;
       place(node, z.hit);
-      // The fill shows the real spacing inside the (maybe larger) grab area.
+      // The fill shows the whole spacing, around the grab area.
       place(node.firstChild, { left: z.rect.left - z.hit.left, top: z.rect.top - z.hit.top, width: z.rect.width, height: z.rect.height });
     });
 
