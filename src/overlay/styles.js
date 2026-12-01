@@ -139,8 +139,8 @@ kbd .i { width: 11px; height: 11px; flex: none; }
 .dialog p { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 17px; }
 .list-wrap { position: relative; margin-top: 12px; }
 .list { list-style: none; margin: 0; padding: 8px 10px; border-radius: 8px; background: rgba(0,0,0,.25);
-        box-shadow: inset 0 0 0 1px var(--hair); font: 12px/20px var(--sans); color: var(--text);
-        max-height: 82px; overflow: hidden; }
+        box-shadow: inset 0 0 0 1px var(--hair); font: 12px/20px var(--sans); color: var(--text); }
+.list:not(.open, .designs) li:nth-child(n + 5) { display: none; } /* folded by row, so no row is ever cut off */
 .list.open { max-height: 40vh; overflow-y: auto; }
 .list li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 12px; position: relative; }
 .list li::before { content: ""; position: absolute; left: 1px; top: 8px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
@@ -158,7 +158,6 @@ kbd .i { width: 11px; height: 11px; flex: none; }
 .list li .scope { all: unset; flex: none; padding: 0 6px; border-radius: 4px; background: var(--field); color: var(--muted); font-size: 11px; line-height: 18px; cursor: pointer; }
 .list li .scope:hover { background: var(--field-hover); color: var(--text); }
 .list li.conflict::before { background: var(--danger); }
-.list.designs { max-height: none; }
 .list li.design { display: flex; align-items: center; gap: 8px; height: 26px; }
 .list li.design-width { display: flex; align-items: center; gap: 8px; height: 26px; padding-left: 24px; color: var(--muted); }
 .list li.design-width[hidden] { display: none; }
