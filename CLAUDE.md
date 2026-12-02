@@ -2,8 +2,9 @@
 
 Read this file first, then DESIGN.md (the user's design rules), ROADMAP.md (what's next) and README.md (the front page) and docs/GUIDE.md (user-facing features and shortcuts).
 
-## Where things stand (2026-11-28, end of session)
+## Where things stand (2026-12-01, end of session)
 
+- **Since 2026-11-28 (all pushed, working tree clean):** four fixes the user asked for while making portfolio videos: `4d695c7` (clicking the canvas leaves the panel field first), `f2d8bfb` ("Portfolio logging" below: a Stop hook, `/wrap-up`, `docs/motion-tokens.md`), `ccad97a` (small elements can be dragged), `672a579` (Push dialog lists fold to four whole rows). Details in "Gotchas already hit". Building is still paused: fix only what's asked. Where `DESIGN.md` and the code differ on motion, the code wins for now (the user's call; `docs/motion-tokens.md`).
 - **Start here. Everything is done, committed and pushed; nothing is half-built.** Edit Mode works on any React 18/19 app on Next.js or Vite, installs as a Claude Code plugin (`/edit-mode`), and is public under MIT. The user's servers (5288 sample, 5291 console) were restarted that day (logs in `~/Library/Logs/edit-mode/`); the test servers are stopped and their scratchpad copies may be gone (recreate: "Tests" below, ROADMAP › "Any React dev server").
 - **What's next:** the user is making portfolio demo videos and a write-up in a new chat, so building is paused. Don't start features unless asked. Then: a real Push on a Tailwind project, then breakpoint frames (plan first). The Vite plugin stays.
 - **Releasing a change to people who installed the plugin:** the skill runs `npx github:acdchung/edit-mode`, so helper/overlay changes reach them from `main`; changes to `plugin/` need a version bump in `plugin/.claude-plugin/plugin.json`.
