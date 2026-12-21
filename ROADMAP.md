@@ -14,7 +14,7 @@ Figma is the reference for every behavior. Where a live web page can't work like
 
 **Items 1–10 are done (2026-11-24). What to do next is the user's call: see "Choose next" further down.** The sections below are the history of how each part was planned and built.
 
-### UX audit on a real app: 6 fixed (2026-12-21, not pushed yet)
+### UX audit on a real app: 6 fixed (2026-12-21, pushed `d4f83c3`)
 The user asked for "a deeper dive into bugs … things that are making the tool difficult to use" before more Figma behaviours. Run on a copy of their own Next.js + Tailwind app and the test apps. Fixed (suites in brackets): (1) Push listed changes nobody made: copies now record how they were when made and only list what changed since (`copyedits.mjs`); also, opening Edit Mode on another screen no longer re-links and saves a copy to that screen's elements. (2) A failed Push that changed files can be undone, and says how many changed (`failpush.mjs`). (3) Edit Mode on fits the page between the panels; off, the pill sits in the bottom-right corner (`startview.mjs`). (4) Layer names from words, alt, icon name, aria-label, a name-like class, or the React component, never utility classes (`names.js`; b3a/b3d updated). (5) Duplicate page 1.36s → 0.48s on a 1,200-node screen; idle CPU with a selected copy ~8% → 2% (per-frame drawing writes only what changed). (6) Cancel in the pill while Claude works; a Push Edit Mode stopped in the middle of is settled at its next start; the pill says when it can't reach the helper (`cancelpush.mjs`). Still from the audit, not started: nothing.
 
 ### Polish audit: done 2026-12-20 (`tests/polish.mjs`, clean; details in docs/process-log.md)
