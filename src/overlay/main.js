@@ -2114,6 +2114,9 @@ function init() {
       const centered = Math.abs(left - right) <= 1;
       matchLook(made, { position: 'static', height: 'auto', width: `${Math.round(r.width)}px`,
         'margin-top': '0px', 'margin-bottom': '0px', 'margin-left': centered ? 'auto' : `${left}px`, 'margin-right': centered ? 'auto' : '0px' });
+      // A root stretched by its parent (Next's `body flex-col` + `main flex-1`, h-screen, a grid row) keeps its height:
+      // without it the copy shrinks to its content. Only when it came out shorter, so a hugging page still hugs.
+      if (made.copy.offsetHeight < root.offsetHeight) made.copy.style.setProperty('min-height', `${root.offsetHeight}px`);
     });
     select(f);
     // The view stays put (no jump); only if the copy landed completely out of sight, fit page and canvas.
