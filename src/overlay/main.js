@@ -369,11 +369,17 @@ function init() {
 
   // The page's own looping animations (a drifting gradient, a pulse) run at a
   // quarter speed while editing, so the canvas stays calm; put back on exit.
+  // Transitions are off while editing: an edit shows its end value at once (Figma
+  // has none), and the panel reads it back right away; mid-transition reads
+  // (a button with `transition-[box-shadow]`) made Effects add shadows.
   let slowed = [];
+  const noTransitions = document.createElement('style');
+  noTransitions.textContent = '*, *::before, *::after { transition: none !important; }';
   function calmPage(on) {
     for (const [a, rate] of slowed) a.playbackRate = rate;
     slowed = [];
-    if (!on) return;
+    if (!on) { noTransitions.remove(); return; }
+    document.head.append(noTransitions);
     for (const a of document.getAnimations()) {
       const t = a.effect?.target;
       if (!t || t.getRootNode() !== document) continue; // Edit Mode's own UI lives in a shadow root

@@ -113,6 +113,9 @@ function splitList(v) {
   if (cur.trim()) out.push(cur.trim());
   return out;
 }
+// Shadows that draw something: Tailwind puts four empty ones (`0 0 #0000`) before
+// every shadow class's own (ring and inset slots), which aren't effects.
+const realShadows = (v) => splitList(v).filter((s) => { const p = parseShadow(s); return !(/,\s*0\)$|^transparent/.test(p.color) && !p.x && !p.y && !p.blur && !p.spread); });
 function parseShadow(s) {
   if (!s) return null;
   const color = (s.match(/rgba?\([^)]*\)/) || ['rgba(0, 0, 0, 0.25)'])[0];
@@ -2251,7 +2254,7 @@ export function createPanel(ctx) {
     const st = hiddenStore.get(el);
     if (st?.fx && st.fx.seen !== `${cs.boxShadow}|${cs.filter}|${cs.backdropFilter}`) delete st.fx; // stale (an undo)
     const hid = st?.fx?.list || [];
-    const shadows = splitList(cs.boxShadow).map((value) => ({ kind: 'shadow', value, hidden: false }));
+    const shadows = realShadows(cs.boxShadow).map((value) => ({ kind: 'shadow', value, hidden: false }));
     for (const x of hid.filter((x) => x.kind === 'shadow').sort((a, b) => a.at - b.at)) shadows.splice(Math.min(x.at, shadows.length), 0, { kind: 'shadow', value: x.value, hidden: true });
     const out = [...shadows];
     for (const kind of ['blur', 'backdrop']) {
@@ -2267,7 +2270,7 @@ export function createPanel(ctx) {
     const shadows = list.filter((x) => x.kind === 'shadow');
     const visible = shadows.filter((x) => !x.hidden).map((x) => x.value).join(', ') || 'none';
     const cs = getComputedStyle(el);
-    if (cs.boxShadow !== visible) apply('box-shadow', visible);
+    if ((realShadows(cs.boxShadow).join(', ') || 'none') !== visible) apply('box-shadow', visible);
     for (const kind of ['blur', 'backdrop']) {
       const prop = kind === 'blur' ? 'filter' : 'backdrop-filter';
       const x = list.find((y) => y.kind === kind && !y.hidden);
