@@ -23,13 +23,23 @@ Run everything below from that folder.
 
 ## 3. Start Edit Mode in front of it
 
-In the app's folder, in the background (it keeps running):
+First get the newest commit of Edit Mode, so the user runs the latest version (npx keeps reusing a GitHub package it downloaded before, however old, unless the command names the commit):
 
 ```sh
-npx --yes github:acdchung/edit-mode <dev server port>
+git ls-remote https://github.com/acdchung/edit-mode HEAD
 ```
 
-The first run downloads it (a few seconds). Its output says where to open, e.g. `Edit Mode is ready: open http://localhost:3001`. Pass `--port <n>` to choose that port.
+It prints the commit id, then `HEAD`. Then, in the app's folder, in the background (it keeps running), with that id:
+
+```sh
+npx --yes github:acdchung/edit-mode#<commit id> <dev server port>
+```
+
+If `git ls-remote` fails (offline, no git), run it without `#<commit id>` and tell the user it may be an older version they downloaded before.
+
+The first run of a new version downloads it (a few seconds). Its output says where to open, e.g. `Edit Mode is ready: open http://localhost:3001`. Pass `--port <n>` to choose that port.
+
+If Edit Mode is already running for this project, check it's the newest: the process's folder (`ps`, the `edit-mode` path under `~/.npm/_npx/<hash>/`) has a `package-lock.json` whose `resolved` for `edit-mode` ends in its commit id. If that isn't the commit `git ls-remote` printed, stop that helper (by its process id) and start the newest one as above.
 
 If the user's project already has the Edit Mode Vite plugin in its `vite.config`, don't start the helper: their dev server already has Edit Mode; just point them at it.
 

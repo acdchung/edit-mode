@@ -50,8 +50,10 @@ You need a React 18 or 19 app on Next.js or Vite, running its development server
 **From a terminal:** start your dev server, then, in the project's folder, run this with its port and open the address it prints:
 
 ```sh
-npx --yes github:acdchung/edit-mode 3000
+npx --yes github:acdchung/edit-mode#$(git ls-remote https://github.com/acdchung/edit-mode HEAD | cut -f1) 3000
 ```
+
+(The `#…` part picks the newest version: without it, npx keeps reusing whichever version it downloaded first.)
 
 Both of these run a small helper in front of your dev server, so nothing is installed into the project. Edit Mode keeps its working files in a git-ignored `.editmode/` folder.
 

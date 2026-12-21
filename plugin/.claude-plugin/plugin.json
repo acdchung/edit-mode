@@ -1,6 +1,6 @@
 {
   "name": "edit-mode",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Figma-style visual editing on your running React app (Next.js, Vite and other React dev servers). Push turns the edits into code with Claude Code.",
   "author": {
     "name": "acdchung"
