@@ -6,6 +6,7 @@ Batch folder: {{BATCH}}
 - `{{BATCH}}/changes.json`: every edit, in order. Fields:
   - `kind`: `style`, `text`, `delete`, `move`, `insert` or `group` (`place` from the canvas, rule 10; `build` for a new design, rule 11; `variable` for a color variable, rule 14)
   - `element`: tag and classes, e.g. `button.btn.cta-primary`
+  - `name`: what the designer saw it called in Edit Mode (its words, its component, a class written as a name, or its kind). Only a hint for talking about it: find the element by `source`, `index` and `element`.
   - `source`: `file:line:col` of the JSX tag that renders the element
   - `inside` (when `source` is null): the element is rendered by a library component (an icon, for example), so it has no JSX line of its own. `inside` is the nearest element from the project's code that contains it: its `element` (tag and classes), `source`, and `index` among the `count` elements rendered from that line. Use it to tell which instance the change is for, and style the library element through it (e.g. `.issue--warning .issue-icon`). Several entries changing the same thing in instances that share a class (all the `issue--warning` items) mean that class.
   - `scope`: `all` = the element's whole `family`; `one` = only this element (for code elements, the instance at `index` (0-based) among the `count` rendered from that line)

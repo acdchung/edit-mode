@@ -188,6 +188,15 @@ export function createCanvas({ onChange = () => {}, area = () => ({ left: 0, rig
     fitRect(union(body().getBoundingClientRect(), extra().content), { maxZ: 1, top: true });
   }
 
+  // Edit Mode on (2026-12-21, UX audit: the toolbar sat over a game's buttons, the panels over
+  // its seats): what's on the page (`r`, a screen rect at 100%) between the panels and above the
+  // toolbar, never above 100%. An app screen as tall as the window fits whole, like Figma
+  // opening a file; a longer page fits its width, from where you'd scrolled to.
+  function start(r, whole) {
+    if (!on || !r?.width) return;
+    fitRect(whole ? r : { left: r.left, top: 0, width: r.width, height: 1 }, { maxZ: 1, top: !whole });
+  }
+
   // `r`: the selection's screen rect.
   function toSelection(r) {
     if (!on || !r || (!r.width && !r.height)) return;
@@ -205,7 +214,7 @@ export function createCanvas({ onChange = () => {}, area = () => ({ left: 0, rig
   }
 
   return {
-    enter, exit, zoomAt, step, panBy, fit, toSelection, reset, ownStyles,
+    enter, exit, zoomAt, step, panBy, fit, start, toSelection, reset, ownStyles,
     background, setBackground, defaultBackground: CANVAS,
   };
 }

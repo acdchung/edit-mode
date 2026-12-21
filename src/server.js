@@ -55,6 +55,7 @@ export function createRoutes({ root, publicDir, claudePath, log, onUnfreeze = ()
         lastPing = Date.now(); // stay frozen until the page reloads
         return send(200, runner.push(JSON.parse(await readBody(req))));
       }
+      if (name === 'cancel' && req.method === 'POST') return send(200, runner.cancel());
       if (name === 'undo' && req.method === 'POST') return send(200, runner.undo());
       if (name === 'draft-conventions' && req.method === 'POST') return send(200, runner.draftConventions());
       if (name === 'variables' && req.method === 'GET') return send(200, runner.readVars());

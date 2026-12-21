@@ -23,7 +23,7 @@ function fiberOf(el) {
 }
 // React keeps two fibers per element and the DOM node may point at the older one: the
 // current one holds the props the node shows.
-function currentFiber(el) {
+export function currentFiber(el) {
   const f = fiberOf(el);
   const props = f && el[fiberKey.replace('Fiber', 'Props')];
   return f && f.memoizedProps !== props && f.alternate?.memoizedProps === props ? f.alternate : f;

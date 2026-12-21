@@ -18,6 +18,7 @@
 import { ATTR, NEG_GAP, NOT_LAYER, canvasArea, describe, negGap } from './util.js';
 import { isRich, isText, richMarkup, textOf } from './changes.js';
 import { constraintOf, frameBox } from './constraints.js';
+import { layerName } from './names.js';
 
 const FROM = 'data-em-from';
 // The copy's root: how it sits on the canvas, not part of the design.
@@ -66,7 +67,7 @@ export function newDesigns() {
 }
 // Its name in the Push list and as a component: its layer name, else what it is.
 export function designName(n) {
-  return n.dataset.emName || { frame: 'Frame', rectangle: 'Rectangle', ellipse: 'Ellipse', text: (n.textContent.trim().slice(0, 24) || 'Text'), image: 'Image', group: 'Group' }[n.dataset.emKind] || friendly(n);
+  return !n.dataset.emName && n.dataset.emKind === 'text' ? n.textContent.trim().slice(0, 24) || 'Text' : layerName(n);
 }
 export const componentName = (name) => (name.normalize('NFKD').replace(/[^\w\s-]/g, '').split(/[\s_-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join('') || 'Design').replace(/^(\d)/, 'Design$1');
 
@@ -118,20 +119,15 @@ export function copiesOnCanvas() {
 
 // A name for a copy: its canvas item's name ("Page copy"), else what it copies.
 export function copyName(top) {
-  return top.dataset.emName || friendly(top);
+  return top.dataset.emName || layerName(top);
 }
-const friendly = (n) => {
-  const cls = [...n.classList].find((c) => !/^(is|has)-/.test(c));
-  const raw = (cls || n.tagName.toLowerCase()).replace(/--.*$/, '').replace(/[-_]+/g, ' ');
-  return raw[0].toUpperCase() + raw.slice(1);
-};
 
 // How Push refers to a page element (same shape as changes.js `near`).
 function near(el) {
   if (!el) return null;
   const src = el.getAttribute(ATTR) ?? el.closest(`[${ATTR}]`)?.getAttribute(ATTR) ?? null;
   const same = el.hasAttribute(ATTR) ? [...document.querySelectorAll(`[${ATTR}="${CSS.escape(src)}"]`)] : [el];
-  return { element: describe(el), source: src, index: same.indexOf(el) };
+  return { element: describe(el), name: layerName(el), source: src, index: same.indexOf(el) };
 }
 
 // A negative gap (util.js NEG_GAP) is sent as what it means: `gap` below 0.
@@ -172,18 +168,50 @@ const cleanHtml = (n) => {
   return c.outerHTML.slice(0, 4000);
 };
 
+// How the copy was when it was made (design.js markBase): node ids, each parent's children
+// in order with their kind, text layers' text. A row is listed only when you changed that
+// thing on the copy *and* it still differs from the page: what the page does differently
+// on its own (another screen, positions the app works out from the window size) isn't
+// yours to push, and what a Push already applied drops off. Copies made before this have
+// no record: they're compared with the page as before (`legacy`).
+const NID = 'data-em-n';
+function baselineOf(nodes) {
+  const node = new Map(), parent = new Map(), kids = new Map();
+  for (const x of nodes) if (x.hasAttribute(NID)) node.set(x.getAttribute(NID), x);
+  for (const x of node.values()) {
+    const list = (x.getAttribute('data-em-kids') || '').split(' ').filter(Boolean).map((t) => { const i = t.indexOf(':'); return { n: t.slice(0, i), kind: t.slice(i + 1) }; });
+    if (!list.length) continue;
+    kids.set(x, list);
+    for (const k of list) parent.set(k.n, x);
+  }
+  return { node, parent, kids, has: node.size > 0 };
+}
+const nid = (n) => n.getAttribute(NID);
+// The nearest ancestor that was in the copy when it was made (groups you added are skipped).
+const baseUp = (n, stop) => { for (let p = n.parentElement; p && p !== stop; p = p.parentElement) if (p.hasAttribute(NID)) return p; return null; };
+const kindOf = (el) => `${el.tagName.toLowerCase()}.${el.classList[0] || ''}`;
+
 // The differences between one copy and the page.
 export function compareCopy({ top, roots }, copy = { id: 0, name: copyName(top) }) {
   const linked = new Map(); // copy node → original info
   const copyOf = new Map(); // original element → copy node
   const isRoot = new Set(roots);
   const nodes = roots.flatMap((r) => [r, ...r.querySelectorAll('*')]).filter((n) => !NOT_LAYER.test(n.tagName));
-  let missing = 0;
+  const base = baselineOf(nodes);
+  let missing = 0, copied = 0;
   for (const n of nodes) {
     if (!n.hasAttribute(FROM)) continue;
+    copied++;
     const o = originalOf(n);
     if (o?.el && compatible(n, o.el)) { linked.set(n, o); copyOf.set(o.el, n); } else missing++;
   }
+  const yours = (n) => !!top.dataset.emDesign || !!n.dataset.emKind || (base.has && !n.hasAttribute(NID));
+  // Was this changed on the copy since it was made? (Without a record: assume so, as before.)
+  const edited = (n) => [...Array(n.style.length)].some((_, i) => n.style.getPropertyPriority(n.style[i]) === 'important');
+  const textChanged = (c) => !c.hasAttribute('data-em-text0') || textOf(c) !== c.getAttribute('data-em-text0');
+  const richChanged = (c) => !c.hasAttribute('data-em-rich0') || richMarkup(c) !== c.getAttribute('data-em-rich0');
+  // Moved by you: its nearest original ancestor isn't the one it had (a pasted piece has none).
+  const movedHere = (c) => !base.has || !c.hasAttribute(NID) || baseUp(c, top.parentElement) !== base.parent.get(nid(c));
   // Things the project's code doesn't render itself (an icon library's <svg>)
   // carry no source: they're matched by position inside their matched parent.
   const untagged = (k) => !k.hasAttribute(FROM) && !k.hasAttribute(WAS) && !k.dataset?.emKind && !k.dataset?.emName;
@@ -199,7 +227,7 @@ export function compareCopy({ top, roots }, copy = { id: 0, name: copyName(top) 
   };
   for (const [c, o] of [...linked]) pairUp(c, o.el);
   const linkedUp = (n) => { if (isRoot.has(n)) return null; for (let p = n.parentElement; p; p = p.parentElement) { if (linked.has(p)) return p; if (isRoot.has(p)) return null; } return null; };
-  const ref = (o) => ({ element: describe(o.el) + (o.inside ? ` in ${o.inside}` : ''), source: o.source, index: o.index, count: o.count, scope: 'one', fromCanvas: copy.id, copyName: copy.name });
+  const ref = (o) => ({ element: describe(o.el) + (o.inside ? ` in ${o.inside}` : ''), name: layerName(o.el), source: o.source, index: o.index, count: o.count, scope: 'one', fromCanvas: copy.id, copyName: copy.name });
   // The nearest copied siblings before and after a node (through new wrappers), as page refs.
   const neighbours = (n) => {
     const sib = (dir) => { for (let s = n[dir]; s; s = s[dir]) { if (linked.has(s)) return near(linked.get(s).el); const inner = s.querySelector?.(`[${FROM}]`); if (inner && linked.has(inner)) return near(linked.get(inner).el); } return null; };
@@ -215,7 +243,7 @@ export function compareCopy({ top, roots }, copy = { id: 0, name: copyName(top) 
     if (isText(c) && isText(o.el)) continue;
     if (!isRich(c) && !isRich(o.el)) continue;
     const from = richMarkup(o.el), to = richMarkup(c);
-    if (from === to) continue;
+    if (from === to || !richChanged(c)) continue;
     richEls.add(c);
     out.push({ kind: 'text', rich: true, ...ref(o), from, to });
   }
@@ -225,7 +253,8 @@ export function compareCopy({ top, roots }, copy = { id: 0, name: copyName(top) 
   // Placed freely: absolute on the canvas, in the flow on the page.
   const placed = new Set();
   for (const [c, o] of linked) {
-    if (!isRoot.has(c) && getComputedStyle(c).position === 'absolute' && getComputedStyle(o.el).position !== 'absolute') placed.add(c);
+    if (isRoot.has(c) || getComputedStyle(c).position !== 'absolute' || getComputedStyle(o.el).position === 'absolute') continue;
+    if (!base.has || c.style.getPropertyPriority('position') === 'important' || movedHere(c)) placed.add(c); // placed by you, not by the app
   }
 
   for (const [c, o] of linked) {
@@ -233,6 +262,10 @@ export function compareCopy({ top, roots }, copy = { id: 0, name: copyName(top) 
     // Styles: only what's set on the copy, and only where it renders differently.
     for (let i = 0; i < c.style.length; i++) {
       const p = c.style[i];
+      // On a piece copied from the page, only your edits (written with !important, changes.js):
+      // its other inline styles are the app's own (React's style prop, positions it measures)
+      // or keep the copy's look. Something you drew or designed is yours, every style of it.
+      if (!yours(c) && c.style.getPropertyPriority(p) !== 'important') continue;
       if (isRoot.has(c) && ROOT_SLOT.test(p)) continue;
       if (negGap(c) && GAP.test(p)) continue; // the negative gap below stands for it
       if (NEG_GAP.includes(p)) {
@@ -272,12 +305,12 @@ export function compareCopy({ top, roots }, copy = { id: 0, name: copyName(top) 
         parent: near(linked.get(linkedUp(c))?.el ?? o.el.parentElement) });
     }
     // Text.
-    if (isText(c) && isText(o.el) && textOf(c) !== textOf(o.el)) out.push({ kind: 'text', ...ref(o), from: textOf(o.el), to: textOf(c) });
+    if (isText(c) && isText(o.el) && textOf(c) !== textOf(o.el) && textChanged(c)) out.push({ kind: 'text', ...ref(o), from: textOf(o.el), to: textOf(c) });
     // Moved into another container.
     if (!isRoot.has(c)) {
       const up = linkedUp(c);
       const now = up ? linked.get(up).el : null;
-      if (now && now !== o.el.parentElement) {
+      if (now && now !== o.el.parentElement && movedHere(c)) {
         out.push({ kind: 'move', ...ref(o), fromParent: near(o.el.parentElement), parent: near(now), ...neighbours(c), into: true });
       }
     }
@@ -287,6 +320,11 @@ export function compareCopy({ top, roots }, copy = { id: 0, name: copyName(top) 
   for (const [p, po] of linked) {
     const kids = [...p.querySelectorAll('*')].filter((k) => linked.has(k) && linkedUp(k) === p && linked.get(k).el.parentElement === po.el);
     if (kids.length < 2) continue;
+    if (base.kids.has(p)) { // in the order the copy started with: you didn't reorder here
+      const was = base.kids.get(p).map((k) => k.n);
+      const now = kids.filter((k) => k.hasAttribute(NID) && was.includes(nid(k))).map((k) => was.indexOf(nid(k)));
+      if (now.length === kids.length && now.every((v, i) => !i || v > now[i - 1])) continue;
+    }
     const order = [...po.el.children];
     const idx = kids.map((k) => order.indexOf(linked.get(k).el));
     const keep = longestRun(idx);
@@ -300,11 +338,15 @@ export function compareCopy({ top, roots }, copy = { id: 0, name: copyName(top) 
   // Deleted: an original child with no copy left (only the top one of what's gone).
   for (const [c, o] of linked) {
     if (richEls.has(c)) continue; // a bold word typed away: part of the text's markup
+    // What you removed from it: its children when the copy was made that aren't anywhere in the copy now.
+    const gone = base.kids.has(c) ? base.kids.get(c).filter((k) => !base.node.has(k.n)).map((k) => k.kind) : null;
+    if (gone && !gone.length) continue;
     for (const k of o.el.children) {
       if (NOT_LAYER.test(k.tagName) || copyOf.has(k) || copy.builtEls?.has(k)) continue; // built from a design on the canvas: not this copy's to delete
       if (!k.getClientRects().length && getComputedStyle(k).display === 'none') continue; // hidden on the page as well
+      if (gone) { const i = gone.indexOf(kindOf(k)); if (i < 0) continue; gone.splice(i, 1); } // the page shows it, the copy never had it
       const same = k.hasAttribute(ATTR) ? [...document.querySelectorAll(`[${ATTR}="${CSS.escape(k.getAttribute(ATTR))}"]`)] : [k];
-      out.push({ kind: 'delete', element: describe(k), source: k.getAttribute(ATTR), index: same.indexOf(k), count: same.length, scope: 'one', fromCanvas: copy.id, copyName: copy.name });
+      out.push({ kind: 'delete', element: describe(k), name: layerName(k), source: k.getAttribute(ATTR), index: same.indexOf(k), count: same.length, scope: 'one', fromCanvas: copy.id, copyName: copy.name });
     }
   }
 
@@ -313,7 +355,7 @@ export function compareCopy({ top, roots }, copy = { id: 0, name: copyName(top) 
   const newIds = new Map();
   const idOf = (n) => newIds.get(n) ?? (newIds.set(n, `c${copy.id}-${++newSeq}`), newIds.get(n));
   for (const n of nodes) {
-    if (linked.has(n) || n.hasAttribute(FROM) || inRich(n)) continue;
+    if (linked.has(n) || n.hasAttribute(FROM) || inRich(n) || n.hasAttribute(NID)) continue; // n: there from the start (an icon the page now lacks)
     const up = linkedUp(n);
     if (!up) continue; // outside the copy's copied part (shouldn't happen)
     const parent = near(linked.get(up).el);
@@ -343,7 +385,13 @@ export function compareCopy({ top, roots }, copy = { id: 0, name: copyName(top) 
     Object.assign(list[0], { scope: 'all', family: list[0].source, index: undefined });
     for (const c of list.slice(1)) out.splice(out.indexOf(c), 1);
   }
-  return { top, copy, changes: out, missing };
+  // A copy whose pieces mostly aren't on this screen, or show other classes, was made on
+  // another screen: Push leaves it unticked (main.js), yours to tick. Edit Mode never changes class names, the app does when it shows another screen: so linked
+  // pieces whose classes differ from their original's say the copy is of another state.
+  let otherClass = 0;
+  for (const [c, o] of linked) if (o.el.hasAttribute?.(ATTR) && !fits(c, o.el)) otherClass++;
+  const stale = copied > 0 && (missing > copied * 0.1 || otherClass > linked.size * 0.1);
+  return { top, copy, changes: out, missing, otherClass, linkedCount: linked.size, stale };
 }
 
 // Indices (into `a`) of a longest increasing run.
@@ -559,9 +607,35 @@ export function relinkCanvas({ force = false } = {}) {
       any = true;
       continue;
     }
-    any = relinkCopy(u) || any;
+    any = relinkGuarded(u, force) || any;
   }
   return any;
+}
+
+// Re-linking is for the same screen after its code moved (a Push shifts line numbers). On another
+// screen (a game in progress instead of its start screen, another route) the matches are poor:
+// then the old links are put back, so the copy still points at the code it was made from
+// (2026-12-21: a start-screen copy was re-linked to the game's popups and saved that way).
+// A match is good when the page element shares most of the copy's classes (Edit Mode never
+// changes classes; a Push in a Tailwind project changes only the edited pieces'); 90% must be.
+const fits = (c, p) => { const a = new Set(c.classList), b = new Set(p.classList); if (!a.size && !b.size) return true; let n = 0; for (const x of a) if (b.has(x)) n++; return n / (a.size + b.size - n) >= 0.5; };
+const refused = new WeakMap(); // copy → the page it couldn't be matched to (not retried until the page changes)
+const pageSig = () => `${location.pathname}|${document.querySelectorAll(`[${ATTR}]`).length}`;
+function relinkGuarded(u, force) {
+  if (!force && refused.get(u.top) === pageSig()) return false;
+  const nodes = u.roots.flatMap((r) => [r, ...r.querySelectorAll('*')]);
+  const saved = nodes.map((n) => [n, n.getAttribute(FROM), n.getAttribute(WAS)]);
+  const before = saved.filter(([, f, w]) => f || w).length;
+  if (!relinkCopy(u)) return false;
+  let good = 0;
+  for (const n of nodes) { const o = n.hasAttribute(FROM) && originalOf(n)?.el; if (o && fits(n, o)) good++; }
+  if (good >= before * 0.9) { refused.delete(u.top); return true; } // the same bar as `stale` in compareCopy
+  refused.set(u.top, pageSig());
+  for (const [n, f, w] of saved) {
+    if (f == null) n.removeAttribute(FROM); else n.setAttribute(FROM, f);
+    if (w == null) n.removeAttribute(WAS); else n.setAttribute(WAS, w);
+  }
+  return false;
 }
 
 // Before linking a design, remember the links its pasted pieces had (to the

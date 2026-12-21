@@ -8,6 +8,7 @@
 // frames); what's inside them follows their own layout.
 
 import { CANVAS_ATTR, PLACED_ATTR, placedDesigns } from './util.js';
+import { isRich, isText, richMarkup, textOf } from './changes.js';
 
 const GAP = 160; // between the page and the canvas
 const MIN_W = 1440;
@@ -147,14 +148,18 @@ export function cloneToCanvas(orig, { ATTR, sameSource, skip = () => false }) {
     out.add(o);
   });
   if (out.size) { const keep = from.map((o) => !out.has(o)); from = from.filter((_, i) => keep[i]); to = to.filter((_, i) => keep[i]); }
+  const nth = new Map(); // each element's index among those from its line (sameSource), in one pass
+  const seen = new Map();
+  for (const el of document.querySelectorAll(`[${ATTR}]`)) { const v = el.getAttribute(ATTR); const k = seen.get(v) ?? 0; nth.set(el, k); seen.set(v, k + 1); }
   to.forEach((n, i) => {
     const o = from[i];
     const src = o.getAttribute?.(ATTR);
-    if (src) n.dataset.emFrom = `${src}#${sameSource(o).indexOf(o)}`;
+    if (src) n.dataset.emFrom = `${src}#${nth.get(o)}`;
     n.removeAttribute(ATTR);
-    for (const a of ['data-em-new', 'data-em-copy-of', 'data-em-kind', 'contenteditable']) n.removeAttribute(a);
+    for (const a of ['data-em-new', 'data-em-copy-of', 'data-em-kind', 'contenteditable', ...BASE]) n.removeAttribute(a);
     if (n.id) { n.dataset.emId = n.id; n.removeAttribute('id'); }
   });
+  markBase(to, from);
   // How it sat in its parent (its "slot"), for Push to keep (B3).
   const cs = getComputedStyle(orig);
   const parentSrc = orig.parentElement?.closest(`[${ATTR}]`);
@@ -164,6 +169,27 @@ export function cloneToCanvas(orig, { ATTR, sameSource, skip = () => false }) {
     styles: Object.fromEntries(SLOT.map((p) => [p, cs.getPropertyValue(p)])),
   });
   return { copy, from, to, looks: from.map((o) => snapshot(o)) };
+}
+
+// How the copy was when it was made (2026-12-21), so Push lists only what you changed on it,
+// not what the page does differently now (another screen, a layout the app works out from
+// the window size). Each node gets an id; each parent its children's ids in order, with
+// their kind (tag.class: a delete is matched by kind, never by line numbers, which a Push
+// moves); text layers their text. compare.js reads them; copies made inside the canvas
+// (⌘D, paste) drop them (BASE), so a duplicate counts as something you made.
+export const BASE = ['data-em-n', 'data-em-kids', 'data-em-text0', 'data-em-rich0'];
+export const kindOf = (el) => `${el.tagName.toLowerCase()}.${el.classList[0] || ''}`;
+function markBase(to, from) {
+  const pfx = Math.random().toString(36).slice(2, 7);
+  to.forEach((n, i) => { if (n.nodeType === 1) n.setAttribute('data-em-n', `${pfx}-${i}`); });
+  to.forEach((n, i) => {
+    if (n.nodeType !== 1) return;
+    const kids = [...n.children].filter((k) => k.hasAttribute('data-em-n'));
+    if (kids.length) n.setAttribute('data-em-kids', kids.map((k) => `${k.getAttribute('data-em-n')}:${kindOf(k)}`).join(' '));
+    const o = from[i];
+    if (isText(o)) n.setAttribute('data-em-text0', textOf(o));
+    else if (isRich(o)) n.setAttribute('data-em-rich0', richMarkup(o));
+  });
 }
 
 // How the original looked, captured before the copy is placed.
@@ -181,13 +207,11 @@ function snapshot(el) {
 // Margins that are `auto` (a centered column). Chrome sometimes reports an
 // auto margin as 0px after a re-layout, though the page still shows it
 // centered; and `auto` keeps a copy centered when its frame is resized.
-const MARGIN = /^margin-(top|right|bottom|left|inline-start|inline-end|block-start|block-end)$/;
+// Only the margins are asked for: walking the whole map cost 0.8s on a 1,200-node page (2026-12-21).
+const MARGINS = ['margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'margin-inline-start', 'margin-inline-end', 'margin-block-start', 'margin-block-end'];
 function autoMargins(el) {
   const map = el.computedStyleMap?.();
-  if (!map) return [];
-  const out = [];
-  for (const [p, v] of map) if (MARGIN.test(p) && String(v) === 'auto') out.push(p);
-  return out;
+  return map ? MARGINS.filter((p) => String(map.get(p)) === 'auto') : [];
 }
 // The value to compare with a snapshot: `auto` margins read as auto.
 function current(n, now, autos, p) { return autos.has(p) ? 'auto' : now.getPropertyValue(p); }

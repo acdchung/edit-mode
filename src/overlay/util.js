@@ -62,6 +62,13 @@ export function parseSrc(value) {
   return m ? { file: m[1], line: +m[2], col: +m[3] } : null;
 }
 
+// Drawing that runs every frame writes only what changed: setting the same text, class or
+// hidden flag again still makes the browser restyle and lay out (2026-12-21: a big page copy,
+// selected, cost ~6% CPU while idle because its size label was rewritten 60 times a second).
+export const setText = (n, s) => { s = String(s); if (n.textContent !== s) n.textContent = s; };
+export const setHidden = (n, v) => { v = !!v; if (n.hidden !== v) n.hidden = v; };
+export const setClass = (n, c) => { if (n.className !== c) n.className = c; };
+
 export const describe = (el) =>
   el.tagName.toLowerCase() + [...el.classList].map((c) => '.' + c).join('');
 
@@ -234,16 +241,6 @@ export function visualKids(n, keep) {
     else out.push(k);
   }
   return out;
-}
-
-// A designer-friendly layer name from a class or tag ("nav-links" → "Nav links").
-const TAG_NAME = { div: 'Frame', span: 'Text', p: 'Paragraph', a: 'Link', ul: 'List', ol: 'List', li: 'List item', img: 'Image' };
-export function friendlyName(n) {
-  const cls = [...n.classList].find((c) => !/^(is|has)-/.test(c));
-  const tag = n.tagName.toLowerCase();
-  const raw = cls ? cls.replace(/--.*$/, '') : TAG_NAME[tag] || tag;
-  const words = raw.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ').trim().toLowerCase();
-  return words ? words[0].toUpperCase() + words.slice(1) : raw;
 }
 
 // ---------- The design canvas (roadmap B2, design.js) ----------

@@ -9,7 +9,7 @@
 // Zones are computed from the live layout every frame, so they follow
 // zoom, pan and the edit itself. Values are CSS px (screen ÷ view.z).
 
-import { fmt, negGap, num, view } from './util.js';
+import { fmt, negGap, num, setClass, setHidden, setText, view } from './util.js';
 
 const GRAB = 10; // how thick a bar's grab area is, in screen px (0 padding still gets one); its middle clears the frame's edge handles
 const GRAB_LONG = 18; // how long it is, along the bar
@@ -119,17 +119,17 @@ export function createSpacing({ layer, label, changes, state, focusGap, drill })
     } else if (hovered) lit.add(hovered);
     zones.forEach((z, i) => {
       const node = layer.children[i];
-      node.className = `sz ${z.kind} ${z.axis}${lit.has(z.id) ? ' on' : ''}`;
-      node.dataset.id = z.id;
+      setClass(node, `sz ${z.kind} ${z.axis}${lit.has(z.id) ? ' on' : ''}`);
+      if (node.dataset.id !== String(z.id)) node.dataset.id = z.id;
       place(node, z.hit);
       // The fill shows the whole spacing, around the grab area.
       place(node.firstChild, { left: z.rect.left - z.hit.left, top: z.rect.top - z.hit.top, width: z.rect.width, height: z.rect.height });
     });
 
     const shown = zones.find((z) => z.id === (drag?.id ?? hovered));
-    label.hidden = !shown;
+    setHidden(label, !shown);
     if (shown) {
-      label.textContent = shown.auto && !drag?.moved ? 'Auto' : fmt(shown.value);
+      setText(label, shown.auto && !drag?.moved ? 'Auto' : fmt(shown.value));
       label.style.left = shown.hit.left + shown.hit.width / 2 + 'px';
       label.style.top = shown.hit.top + shown.hit.height / 2 + 'px';
     }

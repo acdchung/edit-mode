@@ -10,7 +10,8 @@
 // old inline value is saved. Calls made inside the same `group` (one typing
 // session in a field, one drag) merge into a single undo step.
 
-import { ATTR, NEG_GAP, describe, family, familyKey, friendlyName, negGap, negGapProp, sameSource, visualKids, visualParent } from './util.js';
+import { ATTR, NEG_GAP, describe, family, familyKey, negGap, negGapProp, sameSource, visualKids, visualParent } from './util.js';
+import { layerName } from './names.js';
 
 export const TEXT = '#text';
 export const RICH = '#rich'; // a rich text layer's markup (10a)
@@ -242,6 +243,7 @@ export function createChanges(onChange, { getSelection = () => [], setSelection 
   const idOf = (el) => ids.get(el) ?? (ids.set(el, ++seq), seq);
   let newSeq = 0;
   const label = (el) => (el.dataset?.emNew ? `new ${el.tagName.toLowerCase()} #${el.dataset.emNew}` : describe(el));
+  const nameOf = (el) => (el.dataset?.emNew ? undefined : el === pageRoot() ? 'Page' : layerName(el)); // what the Push list calls it
 
   // ---------- low level ----------
   const read = (el, prop) =>
@@ -307,10 +309,11 @@ export function createChanges(onChange, { getSelection = () => [], setSelection 
     if (!anc) return undefined;
     const source = anc.getAttribute(ATTR);
     const all = [...document.querySelectorAll(`[${ATTR}="${CSS.escape(source)}"]`)].filter((x) => !onCanvas(x));
-    return { element: label(anc), source, index: all.indexOf(anc), count: all.length };
+    return { element: label(anc), name: nameOf(anc), source, index: all.indexOf(anc), count: all.length };
   };
   const meta = (el, t) => ({
     element: label(el),
+    name: nameOf(el),
     source: el.getAttribute(ATTR),
     inside: insideOf(el),
     newId: el.dataset?.emNew,
@@ -371,7 +374,7 @@ export function createChanges(onChange, { getSelection = () => [], setSelection 
     if (!n) return null;
     const src = n.getAttribute(ATTR) ?? n.closest(`[${ATTR}]`)?.getAttribute(ATTR) ?? null;
     const same = n.hasAttribute(ATTR) ? sameSource(n) : [n];
-    return { element: label(n), source: src, newId: n.dataset?.emNew, index: same.indexOf(n) };
+    return { element: label(n), name: nameOf(n), source: src, newId: n.dataset?.emNew, index: same.indexOf(n) };
   };
 
   function parentFor(x, el, newParent) {
@@ -400,7 +403,7 @@ export function createChanges(onChange, { getSelection = () => [], setSelection 
     const i = sibs.indexOf(el);
     const after = i > 0 ? sibs[i - 1] : null;
     const before = i >= 0 && i < sibs.length - 1 ? sibs[i + 1] : null;
-    const name = (n) => `"${n === root ? 'Page' : friendlyName(n)}"`;
+    const name = (n) => `"${n === root ? 'Page' : layerName(n)}"`;
     const intent = `Put ${name(el)} inside ${name(parent)}` +
       (after && before ? `, after ${name(after)} and before ${name(before)}` : after ? `, last, after ${name(after)}` : before ? `, first, before ${name(before)}` : '') + '.';
     return { parent: near(parent), after: near(after), before: near(before), intent };

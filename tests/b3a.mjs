@@ -144,14 +144,14 @@ let g = await dlg();
 await p.screenshot({ path: new URL('./b3a.png', import.meta.url).pathname, clip: await S(`(root) => { const r = root.querySelector('.dialog').getBoundingClientRect(); return { x: r.x - 8, y: r.y - 8, width: r.width + 16, height: r.height + 16 }; }`) });
 check('the dialog has a "From the canvas" section', g && g.secs.join() === 'From the canvas', JSON.stringify(g?.secs));
 check('…a ticked row per copy, with its count', g && JSON.stringify(g.copies) === JSON.stringify([['Payslip', '1', true], ['Page copy', String(pc.length), true]]) || JSON.stringify(g?.copies) === JSON.stringify([['Page copy', String(pc.length), true], ['Payslip', '1', true]]), JSON.stringify(g?.copies));
-check('…each change in words', g && g.rows.some((r) => /^Place span\.payslip-net-value freely in div\.payslip-net, pinned right and bottom$/.test(r)) && g.rows.some((r) => /^Auto layout frame around div\.payslip-line, div\.payslip-line$/.test(r)) &&
-  g.rows.some((r) => /^Move div\.payslip-net before div\.payslip-kicker$/.test(r)) && g.rows.some((r) => /^Text of .*Lucía F\./.test(r)), JSON.stringify(g?.rows));
+check('…each change in words', g && g.rows.some((r) => /^Place €4,812\.50 freely in Payslip net, pinned right and bottom$/.test(r)) && g.rows.some((r) => /^Auto layout frame around Payslip line, Payslip line$/.test(r)) &&
+  g.rows.some((r) => /^Move Payslip net before Payslip · November$/.test(r)) && g.rows.some((r) => /^Text.*Lucía F\./.test(r)), JSON.stringify(g?.rows));
 check('…the conflicting rows stand out', g?.conflicts === 2);
 check('…the repeated item has a "Just this one" switch', g && g.scopes.join() === 'Just this one', JSON.stringify(g?.scopes));
 check('…Proceed is off while two ticked copies conflict, and says which to untick', g?.proceed === true && /^Untick (Payslip or Page copy|Page copy or Payslip)/.test(g.hint), g?.hint);
 await clickAt(await S(`(root) => { const r = root.querySelector('.list li .scope').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }`));
 g = await dlg();
-check('the switch flips to "All 3", and the row says so', g.scopes.join() === 'All 3' && g.rows.some((r) => /span\.shot-name \(all 3\)/.test(r)), JSON.stringify(g.rows.filter((r) => /shot-name/.test(r))));
+check('the switch flips to "All 3", and the row says so', g.scopes.join() === 'All 3' && g.rows.some((r) => / \(all 3\)/.test(r)), JSON.stringify(g.rows.filter((r) => /all 3/.test(r))));
 await clickAt(await S(`(root) => { const r = [...root.querySelectorAll('.copyrow')].find((x) => x.textContent.startsWith('Payslip')).querySelector('input').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }`));
 g = await dlg();
 check('unticking a copy takes its changes out of the count', g.title === `Push ${pc.length} changes to code` && (await pill())?.n === String(pc.length), `${g.title} / ${JSON.stringify(await pill())}`);

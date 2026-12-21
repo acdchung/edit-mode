@@ -35,6 +35,8 @@ export function createRunner({ root, publicDir = join(root, 'public'), claudePat
   const dir = join(root, '.editmode');
   const statePath = join(dir, 'state.json');
   let running = null; // batch id (or 'draft') while Claude works
+  let child = null; // Claude's process while it works
+  let cancelled = false;
   let lastDraft = null; // { ok, summary | error } of the last conventions draft
 
   const readJSON = (p, fallback) => {
@@ -72,11 +74,13 @@ export function createRunner({ root, publicDir = join(root, 'public'), claudePat
       id: state.last.id,
       ok: state.last.ok,
       error: state.last.error,
+      cancelled: state.last.cancelled,
       summary: state.last.summary,
       files: state.last.files,
-      undoable: !!state.last.ok && !state.last.undone && !!state.last.files?.length,
+      undoable: !state.last.undone && !!state.last.files?.length, // a failed pass that changed files too
     };
-    return { running, last, conventions: existsSync(join(root, CONVENTIONS)), draft: lastDraft };
+    const failed = state.failed && { id: state.failed.id, ok: false, error: state.failed.error, cancelled: state.failed.cancelled, files: [] }; // changed nothing
+    return { running, last, ...(failed ? { failed } : {}), conventions: existsSync(join(root, CONVENTIONS)), draft: lastDraft };
   }
 
   function findClaude() {
@@ -114,29 +118,64 @@ export function createRunner({ root, publicDir = join(root, 'public'), claudePat
     writeJSON(join(batchDir, 'snapshot.json'), before);
 
     running = id;
+    // Noted before Claude starts: if Edit Mode stops while it works, the next start settles the pass (recover()).
+    writeJSON(statePath, { ...readJSON(statePath, {}), pending: { id, images: images.copied } });
     log(`pushing ${payload.changes.length} change(s) to Claude (${id})`);
     const prompt = readFileSync(PROMPT, 'utf8').replaceAll('{{BATCH}}', `.editmode/${id}`);
     runClaude(bin, prompt, TOOLS, (result) => {
       running = null;
-      const after = scan();
-      const changed = Object.keys(after).filter((f) => f in before && before[f] !== after[f]);
-      const created = Object.keys(after).filter((f) => !(f in before));
-      const record = { id, ...result, files: [...changed, ...created], changed, created, images: images.copied, at: Date.now() };
-      writeJSON(join(batchDir, 'result.json'), { ...record, after: Object.fromEntries([...changed, ...created].map((f) => [f, after[f]])) });
-      writeJSON(statePath, { last: record });
-      // Variables in this batch are in the code now: keep them with the batch (Undo brings them back).
-      if (result.ok && payload.changes.some((c) => c.kind === 'variable') && existsSync(varsPath)) {
-        writeFileSync(join(batchDir, 'variables.json'), readFileSync(varsPath));
-        rmSync(varsPath);
-      }
-      log(result.ok ? `Claude finished: ${result.summary}` : `Claude failed: ${result.error}`);
+      settle(id, result, images.copied, payload.changes.some((c) => c.kind === 'variable'));
     });
     return { id };
   }
 
+  // A pass has ended (finished, failed, cancelled, or found unfinished at start): record what it changed.
+  function settle(id, result, copied, hasVariables) {
+    const batchDir = join(dir, id);
+    const before = readJSON(join(batchDir, 'snapshot.json'), {});
+    const after = scan();
+    const changed = Object.keys(after).filter((f) => f in before && before[f] !== after[f]);
+    const created = Object.keys(after).filter((f) => !(f in before));
+    const files = [...changed, ...created];
+    const record = { id, ...result, files, changed, created, images: copied, at: Date.now() };
+    writeJSON(join(batchDir, 'result.json'), { ...record, after: Object.fromEntries(files.map((f) => [f, after[f]])) });
+    if (result.ok || files.length) writeJSON(statePath, { last: record }); // a failed pass that changed files can be undone
+    else {
+      // Failed and changed nothing: the previous pass stays the one Undo restores; images copied for this one go.
+      for (const f of copied) rmSync(join(root, f), { force: true });
+      const { pending, ...state } = readJSON(statePath, {});
+      writeJSON(statePath, { ...state, failed: { id, ok: false, error: result.error, cancelled: result.cancelled, files: [] } });
+    }
+    // Variables in this batch are in the code now: keep them with the batch (Undo brings them back).
+    if (result.ok && hasVariables && existsSync(varsPath)) {
+      writeFileSync(join(batchDir, 'variables.json'), readFileSync(varsPath));
+      rmSync(varsPath);
+    }
+    log(result.ok ? `Claude finished: ${result.summary}` : `Claude ${result.cancelled ? 'was cancelled' : 'failed'}: ${result.error}`);
+  }
+
+  // A pass Edit Mode stopped in the middle of (the helper or dev server was stopped while Claude worked).
+  function recover() {
+    const { pending } = readJSON(statePath, {});
+    if (!pending?.id || !existsSync(join(dir, pending.id, 'snapshot.json'))) return;
+    settle(pending.id, { ok: false, error: 'Edit Mode stopped while Claude was working.' }, pending.images || [], false);
+  }
+
+  // Stop Claude in the middle of a pass. What it changed so far stays, and Undo puts it back.
+  function cancel() {
+    if (!running || !child) throw new Error('Nothing is running.');
+    cancelled = true;
+    const c = child;
+    c.kill('SIGTERM');
+    setTimeout(() => { if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL'); }, 3000).unref?.();
+    log('cancelling Claude');
+    return { ok: true };
+  }
+
   // Run Claude Code headless in the project; `done` gets { ok, summary } or { ok: false, error }.
   function runClaude(bin, prompt, tools, done) {
-    const child = spawn(bin, ['-p', prompt, '--output-format', 'json', '--permission-mode', 'acceptEdits', '--allowedTools', tools], {
+    cancelled = false;
+    child = spawn(bin, ['-p', prompt, '--output-format', 'json', '--permission-mode', 'acceptEdits', '--allowedTools', tools], {
       cwd: root,
       env: process.env,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -151,7 +190,8 @@ export function createRunner({ root, publicDir = join(root, 'public'), claudePat
       if (ended) return;
       ended = true;
       clearTimeout(timer);
-      done(result);
+      child = null;
+      done(cancelled ? { ok: false, cancelled: true, error: 'You cancelled it.' } : result);
     };
     child.on('error', (e) => finish({ ok: false, error: e.message }));
     child.on('close', (code) => {
@@ -194,7 +234,7 @@ export function createRunner({ root, publicDir = join(root, 'public'), claudePat
   function undo() {
     const state = readJSON(statePath, {});
     const last = state.last;
-    if (!last?.ok || last.undone) throw new Error('Nothing to undo.');
+    if (!last?.files?.length || last.undone) throw new Error('Nothing to undo.');
     const batchDir = join(dir, last.id);
     const before = readJSON(join(batchDir, 'snapshot.json'), null);
     const result = readJSON(join(batchDir, 'result.json'), null);
@@ -289,5 +329,6 @@ export function createRunner({ root, publicDir = join(root, 'public'), claudePat
     return existsSync(path) ? { bytes: readFileSync(path), type: IMAGE_TYPES[extname(file).slice(1)] } : null;
   }
 
-  return { push, undo, status, draftConventions, readCanvas, writeCanvas, readVars, writeVars, saveAsset, readAsset, isRunning: () => !!running };
+  recover();
+  return { push, cancel, undo, status, draftConventions, readCanvas, writeCanvas, readVars, writeVars, saveAsset, readAsset, isRunning: () => !!running };
 }

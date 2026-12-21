@@ -6,7 +6,7 @@
 // `changes.set(...)`, which previews the edit as an inline style.
 
 import {
-  ATTR, NOT_LAYER, box, colorFromText, groupBox, groupKids, outline, view, describe, family, fmt, isNumber, negGap, num, onCanvas, parseColor, parseSrc, passThrough, placedOf, resolveColor, sameSource, titleWhenCut,
+  ATTR, NOT_LAYER, box, colorFromText, groupBox, groupKids, outline, view, family, fmt, isNumber, negGap, num, onCanvas, parseColor, parseSrc, passThrough, placedOf, resolveColor, sameSource, titleWhenCut,
 } from './util.js';
 import { isText } from './changes.js';
 import { firstFamily, googleFamilies, googleReady, googleStyles, loadGoogle, loadLocal, localFamilies, localStatus, localStyles, useFont } from './fonts.js';
@@ -2798,7 +2798,7 @@ export function createPanel(ctx) {
       column.hidden = false;
       nameEl.textContent = `${state.multi.length} selected`;
       const parents = new Set(state.multi.map((x) => x.parentElement));
-      metaEl.textContent = parents.size === 1 ? `in ${describe(state.multi[0].parentElement)}` : `in ${parents.size} containers`;
+      metaEl.textContent = parents.size === 1 ? `in ${ctx.nameOf(state.multi[0].parentElement)}` : `in ${parents.size} containers`;
       metaEl.title = '';
       openBtn.hidden = copyBtn.hidden = scopeSeg.hidden = true;
       refresh(true);
@@ -2815,7 +2815,7 @@ export function createPanel(ctx) {
 
     const newRoot = el.closest('[data-em-new]');
     const isNew = newRoot ? newRoot.dataset.emNew : null;
-    nameEl.textContent = !isNew ? describe(el) : newRoot === el ? `new ${el.tagName.toLowerCase()} #${isNew}` : `${describe(el)} in new #${isNew}`;
+    nameEl.textContent = ctx.nameOf(el); // "added · not in code yet" below says it's new
     metaEl.textContent = isNew ? 'added · not in code yet' : src
       ? `${src.file.split('/').pop()}:${src.line}` + (own ? '' : ' (parent)') +
         (instances.length > 1 ? `  ·  ${instances.indexOf(el) + 1} of ${instances.length}` : '')
@@ -2824,8 +2824,7 @@ export function createPanel(ctx) {
 
     const placed = placedOf(el);
     if (onCanvas(el) || placed) { // on the design canvas (or a design moved onto the page): its kind (or the copy's tag) and where it lives
-      const kind = { frame: 'Frame', rectangle: 'Rectangle', ellipse: 'Ellipse', text: 'Text', image: 'Image', group: 'Group' }[el.dataset.emKind];
-      nameEl.textContent = el.dataset.emName || kind || describe(el);
+      nameEl.textContent = ctx.nameOf(el);
       const from = parseSrc((el.dataset.emFrom || '').replace(/#\d+$/, ''));
       metaEl.textContent = placed ? 'design on the page · not in code yet'
         : from ? `copy of ${from.file.split('/').pop()}:${from.line} · on the canvas` : 'on the canvas · not pushed';

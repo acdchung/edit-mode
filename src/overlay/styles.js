@@ -103,6 +103,8 @@ kbd .i { width: 11px; height: 11px; flex: none; }
 /* ---------- Dock: dialogs + pill ---------- */
 .dock { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
         display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
+/* Edit Mode off: in the corner, clear of the page's own controls (often centred at the bottom). */
+.dock.off { left: auto; right: 18px; transform: none; align-items: flex-end; }
 .pill { display: flex; align-items: center; height: 38px; padding: 0 4px; gap: 2px; border-radius: 12px;
         pointer-events: auto; user-select: none; }
 .toggle { all: unset; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px;
@@ -151,6 +153,7 @@ kbd .i { width: 11px; height: 11px; flex: none; }
 .copyrow { margin-top: 4px; height: 26px; color: var(--text); font-size: 12px; }
 .copyrow .name { flex: 1; }
 .copyrow .n { color: var(--dim); font-variant-numeric: tabular-nums; }
+.copyrow .why { color: var(--dim); }
 .copyrow + .list-wrap { margin-top: 2px; }
 .list-wrap.off .list { opacity: .4; }
 .list li:has(.scope) { display: flex; align-items: center; gap: 8px; }
@@ -191,6 +194,7 @@ kbd .i { width: 11px; height: 11px; flex: none; }
          font-size: 12px; line-height: 17px; display: flex; gap: 10px; align-items: flex-start; cursor: default; }
 .toast b { font-weight: 600; color: var(--accent-text); white-space: nowrap; }
 .toast.err b { color: var(--danger); }
+.toast .pbtn { flex: none; align-self: center; }
 
 /* ---------- Panel ---------- */
 .mline { position: fixed; background: #f24822; pointer-events: none; }

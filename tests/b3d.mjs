@@ -106,7 +106,7 @@ const lede = await R(() => { const r = document.querySelector('#root .hero-lede'
 await p.keyboard.down('Meta'); await p.mouse.move(lede[0] - 5, lede[1]); await p.mouse.move(...lede); await wait(80); await p.mouse.click(...lede); await p.keyboard.up('Meta'); await wait(300);
 g = await dlg();
 const inner = g?.designs.find((x) => x.name === 'Pricing card')?.spot;
-check('with ⌘, a spot inside the hero: after its intro text', /^After “Hero lede” in “Hero copy”$/.test(inner || ''), inner);
+check('with ⌘, a spot inside the hero: after its intro text', /^After “Pay your whole team, in 90 countries, in…” in “Hero copy”$/.test(inner || ''), inner);
 // Back to between sections for the push.
 await clickIn(`(root) => ${row('Pricing card')}.querySelector('.spot')`);
 await bringTo('#root .logos', 300, 500);

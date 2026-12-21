@@ -3,16 +3,17 @@
 // and its CSS can't touch the app.
 
 import { STYLES } from './styles.js';
-import { ATTR, CANVAS_ATTR, NEG_GAP_CSS, NOT_LAYER, box, groupBox, outline, canvasArea, describe, family, friendlyName, titleWhenCut, num, onCanvas, parseColor, passThrough, resolveColor, placedDesigns, placedOf, PLACED_ATTR, sameSource, view, visualKids, visualParent } from './util.js';
+import { ATTR, CANVAS_ATTR, NEG_GAP_CSS, NOT_LAYER, box, groupBox, outline, canvasArea, describe, family, titleWhenCut, num, onCanvas, parseColor, passThrough, resolveColor, placedDesigns, placedOf, PLACED_ATTR, sameSource, setClass, setHidden, setText, view, visualKids, visualParent } from './util.js';
 import { createCanvas } from './canvas.js';
 import { createChanges, editsRich, isRich, isText } from './changes.js';
 const editable = (el) => isText(el) || isRich(el); // a text layer: plain, or with styled words inside (10a)
 import { collectTokens } from './tokens.js';
 import { createVariables } from './variables.js';
 import { createPanel } from './panel.js';
+import { layerName } from './names.js';
 import { createLayers } from './layers.js';
 import { createSpacing } from './spacing.js';
-import { cloneToCanvas, createDesign, keepLook, lookOf, matchLook } from './design.js';
+import { BASE, cloneToCanvas, createDesign, keepLook, lookOf, matchLook } from './design.js';
 import { ICON, KEY as GLYPH } from './icons.js';
 import { IMAGE_FIT, isImageFile, uploadImage } from './assets.js';
 import { frameBox, placeBox } from './constraints.js';
@@ -62,7 +63,7 @@ function init() {
         <div class="size"></div>
       </div>
       <div class="layer multis"></div>
-      <div class="dock">
+      <div class="dock off">
         <div class="slot"></div>
         <div class="tools glassy" hidden>
           <button data-tool="select" title="Select (V)" aria-label="Select tool">${ICON.select}</button>
@@ -94,6 +95,7 @@ function init() {
   const toggleBtn = $('.toggle');
   const pillEnd = $('.pill-end');
   const slot = $('.slot');
+  const dock = $('.dock');
   const sibLayer = $('.sibs');
   const hintLayer = $('.hints');
   const ghostBox = $('.ghost');
@@ -158,6 +160,7 @@ function init() {
     state,
     changes,
     tokens: () => (state.tokens ||= collectTokens()),
+    nameOf: (el) => (el === pageRoot() ? 'Page' : layerName(el)),
     setHint: (hint) => (state.hint = hint),
     setScope: (scope) => {
       state.scope = scope;
@@ -378,6 +381,25 @@ function init() {
   };
 
   // ---------- Toggle ----------
+  // Where the page's content is (text, images, controls), as a screen rect inside the page:
+  // what Edit Mode on fits between the panels. Full-width backgrounds don't count.
+  function pageContent() {
+    const page = document.body.getBoundingClientRect();
+    let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+    for (const el of pageRoot().querySelectorAll('*')) {
+      if (el === host || el.closest('[data-em-canvas]') || el.parentElement?.closest('svg')) continue;
+      if (!/^(IMG|SVG|VIDEO|CANVAS|INPUT|TEXTAREA|SELECT|BUTTON|svg)$/.test(el.tagName) && ![...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim())) continue;
+      if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const q = el.getBoundingClientRect();
+      if (!q.width || !q.height || q.right <= page.left || q.left >= page.right) continue;
+      l = Math.min(l, Math.max(q.left, page.left)); r = Math.max(r, Math.min(q.right, page.right));
+      t = Math.min(t, q.top); b = Math.max(b, q.bottom);
+    }
+    return r > l ? { left: l, top: t, right: r, bottom: b, width: r - l, height: b - t } : null;
+  }
+  // Automated browsers (the test suites) start at 100%; `edit-mode:start-fit` = 1 or 0 overrides.
+  const startFit = () => { try { const v = localStorage.getItem('edit-mode:start-fit'); return v ? v === '1' : !navigator.webdriver; } catch { return true; } };
+
   function setOn(next, { force = false } = {}) {
     if (next === state.on) return;
     if (!next && changes.count && !force) {
@@ -395,6 +417,7 @@ function init() {
 
     state.on = next;
     toolsBar.hidden = !next;
+    dock.classList.toggle('off', !next); // off: the pill waits in the corner, clear of the page's own controls
     layers.setOpen(next && layersPref());
     setTool('select');
     toggleBtn.setAttribute('aria-pressed', String(next));
@@ -402,7 +425,9 @@ function init() {
     store.set(KEY.on, next ? '1' : null);
 
     if (next) {
+      const whole = document.body.getBoundingClientRect().height <= innerHeight + 1; // an app screen, not a scrolling page
       canvas.enter();
+      if (startFit()) canvas.start(pageContent(), whole);
       mounting = Promise.all([design.mount(), labelAll()]).then(([m]) => m); // copies are matched to the page by its labels
       mounting.then(() => setTimeout(() => {
         // After a Push or an Undo the code moved under the copies: match them to the page again.
@@ -496,9 +521,11 @@ function init() {
   const skipCopies = new WeakSet(); // copies unticked in the Push dialog
   const scopes = new WeakMap(); // copy → Map(change key → 'all'): "All N" picked in the Push dialog
   const scopeKey = (c) => `${c.kind}|${c.source}#${c.index}|${c.property ?? ''}`;
+  const staleSeen = new WeakSet(); // copies made on another screen: unticked once, yours to tick again
   function compareNow() {
     const out = compareCanvas().filter((r) => r.changes.length);
     for (const r of out) {
+      if (r.stale && !staleSeen.has(r.top)) { staleSeen.add(r.top); skipCopies.add(r.top); }
       const m = scopes.get(r.top);
       if (m) for (const c of r.changes) if (m.get(scopeKey(c)) === 'all') { c.scope = 'all'; c.family = c.source; }
     }
@@ -558,8 +585,14 @@ function init() {
     toggleBtn.querySelector('kbd').hidden = state.on;
     if (state.phase === 'running' || state.phase === 'undoing') {
       const s = h('span', 'status', '<span class="spin"></span>');
-      s.append(state.phase === 'running' ? 'Claude is updating your code' : 'Restoring');
+      s.append(state.lost ? 'Can’t reach Edit Mode' : state.phase === 'running' ? 'Claude is updating your code' : 'Restoring');
       pillEnd.append(h('span', 'sep'), s);
+      if (state.phase === 'running' && !state.lost) {
+        const stop = h('button', 'act', state.cancelling ? 'Cancelling' : 'Cancel');
+        stop.disabled = !!state.cancelling;
+        stop.addEventListener('click', cancelRun);
+        pillEnd.append(h('span', 'sep'), stop);
+      }
       return;
     }
     if (state.on) {
@@ -651,7 +684,9 @@ function init() {
         const box = h('input');
         box.type = 'checkbox';
         box.checked = !skipCopies.has(r.top);
-        row.append(box, h('span', 'name', r.copy.name), h('span', 'n', String(r.changes.length)));
+        row.append(box, h('span', 'name', r.copy.name));
+        if (r.stale) row.append(h('span', 'why', 'Made on another screen'));
+        row.append(h('span', 'n', String(r.changes.length)));
         const block = listBlock(r.changes, (c) => {
           const li = h('li', c.conflict ? 'conflict' : '');
           const text = h('span', 'text');
@@ -811,13 +846,18 @@ function init() {
   }
 
   let toastTimer = 0;
-  function toast(label, text, { error = false, ms = 9000 } = {}) {
+  function toast(label, text, { error = false, ms = 9000, action = null } = {}) {
     const t = h('div', 'toast glassy' + (error ? ' err' : ''));
     const b = h('b');
     b.textContent = label;
     const span = h('span');
     span.textContent = text;
     t.append(b, span);
+    if (action) {
+      const btn = h('button', 'pbtn primary', action[0]);
+      btn.addEventListener('click', (e) => { e.stopPropagation(); closeDialog(); action[1](); });
+      t.append(btn);
+    }
     t.title = 'Click to dismiss';
     t.addEventListener('click', closeDialog);
     slot.replaceChildren(t);
@@ -854,37 +894,38 @@ function init() {
     return fonts.length ? { ...c, fontsNotLoaded: fonts } : c;
   }
   function describeOne(c) {
+    const nm = (r) => r?.name ?? r?.element; // the layer's name; the code's tag and classes for Claude
     if (c.fromCanvas != null) {
-      const who = c.element + (c.scope === 'all' ? ` (all ${c.count})` : c.count > 1 ? ' (just this one)' : '');
-      const spot = c.after ? `after ${c.after.element}` : c.before ? `before ${c.before.element}` : 'first';
+      const who = nm(c) + (c.scope === 'all' ? ` (all ${c.count})` : c.count > 1 ? ' (just this one)' : '');
+      const spot = c.after ? `after ${nm(c.after)}` : c.before ? `before ${nm(c.before)}` : 'first';
       if (c.kind === 'place') {
         const { h: ph, v: pv } = c.constraints;
         const pins = ph === pv && ph === 'center' ? 'centered' : `pinned ${PIN.h[ph]} and ${PIN.v[pv]}`;
-        return `Place ${who} freely in ${c.parent?.element}, ${pins}`;
+        return `Place ${who} freely in ${nm(c.parent)}, ${pins}`;
       }
-      if (c.kind === 'group') return `${c.autoLayout ? 'Auto layout frame' : 'Group'} around ${c.children.map((k) => k.element).join(', ')}`;
-      if (c.kind === 'move') return `Move ${who} ${c.into ? `into ${c.parent?.element}, ` : ''}${spot}`;
+      if (c.kind === 'group') return `${c.autoLayout ? 'Auto layout frame' : 'Group'} around ${c.children.map(nm).join(', ')}`;
+      if (c.kind === 'move') return `Move ${who} ${c.into ? `into ${nm(c.parent)}, ` : ''}${spot}`;
       if (c.kind === 'style' && c.also && c.property === 'background-image') return `Fill of ${who}: ${pretty(c.to === 'none' ? c.also['background-color'] ?? 'none' : c.to)}`;
-      if (c.kind === 'insert') return `Add ${c.what === 'text' ? `text “${pretty(c.text ?? '')}”` : c.element.replace(/^new /, '')} in ${c.parent?.element}, ${spot}`;
+      if (c.kind === 'insert') return `Add ${c.what === 'text' ? `text “${pretty(c.text ?? '')}”` : c.element.replace(/^new /, '')} in ${nm(c.parent)}, ${spot}`;
     }
     if (c.kind === 'insert' && c.what === 'copy') {
-      return `Duplicate ${c.copyOf?.element} into ${c.parent?.element}` + (c.after ? `, after ${c.after.element}` : ', first');
+      return `Duplicate ${nm(c.copyOf)} into ${nm(c.parent)}` + (c.after ? `, after ${nm(c.after)}` : ', first');
     }
     if (c.kind === 'insert') {
       const what = c.what === 'text' ? `text “${pretty(c.text ?? '')}”` : `${c.what} ${c.styles.width?.replace('px', '') ?? ''}×${c.styles.height?.replace('px', '') ?? ''}`;
-      return `Add ${what} in ${c.parent?.element}` + (c.after ? `, after ${c.after.element}` : ', first');
+      return `Add ${what} in ${nm(c.parent)}` + (c.after ? `, after ${nm(c.after)}` : ', first');
     }
-    if (c.kind === 'group' && c.children.length === 1) return `Wrap ${c.children[0].element} in ${c.element} (auto layout frame)`;
-    if (c.kind === 'group') return `Group ${c.children.map((k) => k.element).join(', ')} in ${c.element}`;
-    const who = c.element + (c.scope === 'all' ? ` (all ${c.count})` : c.count > 1 ? ' (just this one)' : '');
+    if (c.kind === 'group' && c.children.length === 1) return `Wrap ${nm(c.children[0])} in ${nm(c)} (auto layout frame)`;
+    if (c.kind === 'group') return `Group ${c.children.map(nm).join(', ')} in ${nm(c)}`;
+    const who = nm(c) + (c.scope === 'all' ? ` (all ${c.count})` : c.count > 1 ? ' (just this one)' : '');
     if (c.kind === 'delete') return `Delete ${who}`;
     if (c.kind === 'move' && c.visual?.intent) return c.visual.intent.replace(/\.$/, '') + (c.scope === 'all' ? ` (all ${c.count})` : '');
     if (c.kind === 'move') {
-      const where = c.after ? `after ${c.after.element}` : 'first';
+      const where = c.after ? `after ${nm(c.after)}` : 'first';
       const moved = c.parent && c.fromParent && (c.parent.source !== c.fromParent.source || c.parent.index !== c.fromParent.index);
-      return moved ? `Move ${who} into ${c.parent.element}, ${where}` : `Move ${who}: position ${c.from + 1} → ${c.to + 1}, ${where}`;
+      return moved ? `Move ${who} into ${nm(c.parent)}, ${where}` : `Move ${who}: position ${c.from + 1} → ${c.to + 1}, ${where}`;
     }
-    if (c.kind === 'text') { const words = (v) => (c.rich ? v.replace(/<br>/g, '\n').replace(/<em-keep[^>]*><\/em-keep>/g, '◆').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : v); const t = (v) => pretty(words(v)).replace(/\n/g, ' ↵ '); return `Text of ${who}: “${t(c.from)}” → “${t(c.to)}”`; }
+    if (c.kind === 'text') { const words = (v) => (c.rich ? v.replace(/<br>/g, '\n').replace(/<em-keep[^>]*><\/em-keep>/g, '◆').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : v); const t = (v) => pretty(words(v)).replace(/\n/g, ' ↵ '); const named = c.name && !t(c.from).startsWith(c.name.replace(/…$/, '')); return `Text${named ? ` of ${who}` : c.scope === 'all' ? ` (all ${c.count})` : ''}: “${t(c.from)}” → “${t(c.to)}”`; }
     return `${propName(c.property)} of ${who}: ${pretty(c.from)} → ${pretty(c.to)}`;
   }
 
@@ -936,7 +977,7 @@ function init() {
     const i = sibs.indexOf(n);
     const ref = (k) => (!k ? null : k.hasAttribute(PLACED_ATTR) ? { element: `new design “${designName(k)}”`, name: designName(k), design: true } : pageRef(k));
     const seen = levelUp(n) || pageRoot();
-    const where = { ...pageRef(parent), name: seen === pageRoot() ? 'Page' : friendlyName(seen), ...(seen === pageRoot() ? { page: true } : {}) };
+    const where = { ...pageRef(parent), name: seen === pageRoot() ? 'Page' : layerName(seen), ...(seen === pageRoot() ? { page: true } : {}) };
     const gone = (k) => k && k.hasAttribute(ATTR) && getComputedStyle(k).display === 'none';
     const replaces = [sibs[i - 1], sibs[i + 1]].filter(gone).map(pageRef);
     return { parent: where, after: ref(sibs[i - 1]), before: ref(sibs[i + 1]), ...(replaces.length ? { replaces } : {}) };
@@ -1020,7 +1061,7 @@ function init() {
     if (!el) return null;
     const src = el.getAttribute(ATTR) ?? el.closest(`[${ATTR}]`)?.getAttribute(ATTR) ?? null;
     const same = el.hasAttribute(ATTR) ? sameSource(el) : [el];
-    return { element: describe(el), name: el === pageRoot() ? 'Page' : friendlyName(el), source: src, index: same.indexOf(el), ...(el === pageRoot() ? { page: true } : {}) };
+    return { element: describe(el), name: el === pageRoot() ? 'Page' : layerName(el), source: src, index: same.indexOf(el), ...(el === pageRoot() ? { page: true } : {}) };
   };
   // The spot under the pointer: before or after the layer there (by which half
   // the pointer is in, along its parent's direction). ⌘ goes deeper, as when selecting.
@@ -1080,7 +1121,7 @@ function init() {
     const before = first ? el : sibs[i + 1] ?? null;
     // Named as Layers shows it (invisible wrappers like <main> skipped); the code location stays the real parent.
     const seen = levelUp(el) || pageRoot();
-    const where = { ...pageRef(parent), name: seen === pageRoot() ? 'Page' : friendlyName(seen), ...(seen === pageRoot() ? { page: true } : {}) };
+    const where = { ...pageRef(parent), name: seen === pageRoot() ? 'Page' : layerName(seen), ...(seen === pageRoot() ? { page: true } : {}) };
     return { el, line, first, frame: seen, spot: { parent: where, after: pageRef(after), before: pageRef(before) } };
   }
   function startPick(n) {
@@ -1158,11 +1199,38 @@ function init() {
     return state.server;
   }
 
+  // Stop Claude mid-pass: waitForRun reports it (nothing changed, or Undo for what it already changed).
+  async function cancelRun() {
+    state.cancelling = true;
+    renderPill();
+    try {
+      const res = await fetch('/@edit-mode/cancel', { method: 'POST' });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Couldn’t cancel.');
+    } catch (err) {
+      state.cancelling = false;
+      renderPill();
+      toast('Couldn’t cancel', err.message, { error: true, ms: 4000 });
+    }
+  }
+
   function waitForRun(id) {
+    let misses = 0;
     const timer = setInterval(async () => {
       const s = await fetchStatus();
-      if (!s || s.running) return;
+      // The helper (or dev server) stopped: say so, and keep asking; when it's back it reports how the pass ended.
+      if (!s) {
+        if (++misses === 4) {
+          state.lost = true;
+          renderPill();
+          toast('Can’t reach Edit Mode', 'It stopped while Claude was working. Start Edit Mode again: this page shows how the push went, and Undo puts back anything it changed.', { error: true, ms: 0 });
+        }
+        return;
+      }
+      misses = 0;
+      if (state.lost) { state.lost = false; renderPill(); }
+      if (s.running) return;
       clearInterval(timer);
+      state.cancelling = false;
       if (s.last?.id === id && s.last.ok) {
         store.set(KEY.toast, JSON.stringify({ id, summary: s.last.summary }));
         state.phase = 'idle';
@@ -1172,7 +1240,18 @@ function init() {
         state.phase = 'idle';
         store.set(KEY.built, null);
         renderPill();
-        toast('Claude couldn’t finish', s.last?.error || 'Unknown error. Your edits are still here.', { error: true, ms: 0 });
+        const run = s.last?.id === id ? s.last : s.failed?.id === id ? s.failed : null;
+        const n = run?.files?.length || 0;
+        const files = `${n} file${n === 1 ? '' : 's'}`, them = n === 1 ? 'it' : 'them';
+        if (run?.cancelled) {
+          if (!n) toast('Push cancelled', 'Nothing in your code changed, and your edits are still here.', { ms: 4000 });
+          else toast('Push cancelled partway', `Claude had already changed ${files}. Undo puts ${them} back and keeps your edits.`, { ms: 0, action: ['Undo', openUndoDialog] });
+          return;
+        }
+        const why = run?.error || 'Unknown error.';
+        if (!n) toast('Claude couldn’t finish', `${why} Nothing in your code changed, and your edits are still here.`, { error: true, ms: 0 });
+        // It stopped partway: the files it changed stay changed until Undo puts them back.
+        else toast('Claude stopped partway', `${why} It had already changed ${files}. Undo puts ${them} back and keeps your edits.`, { error: true, ms: 0, action: ['Undo', openUndoDialog] });
       }
     }, 1000);
   }
@@ -2022,6 +2101,7 @@ function init() {
       const from = n.getAttribute(ATTR) ?? n.dataset.emCopyOf ?? (n.dataset.emNew ? `new #${n.dataset.emNew}` : null);
       n.removeAttribute(ATTR);
       delete n.dataset.emNew;
+      for (const a of BASE) n.removeAttribute(a); // a duplicate on the canvas is something you made (compare.js)
       if (from) n.dataset.emCopyOf = from;
     }
     c.removeAttribute('contenteditable');
@@ -3281,7 +3361,7 @@ function init() {
     while (layer.children.length < rects.length) layer.append(document.createElement('div'));
     rects.forEach((r, i) => {
       const box = layer.children[i];
-      box.className = 'box ' + cls;
+      setClass(box, 'box ' + cls);
       place(box, r);
     });
   }
@@ -3313,7 +3393,7 @@ function init() {
     els.forEach((x, i) => {
       const f = layer.children[i];
       placeOn(f, x);
-      f.lastChild.textContent = sizeText(x);
+      setText(f.lastChild, sizeText(x));
     });
   }
 
@@ -3326,29 +3406,29 @@ function init() {
 
     // Duplicate page: a small icon just right of the page's top-right corner, in the gap before the canvas
     // (above the page there's no room when it's zoomed to fit).
-    dupPageBtn.hidden = !state.on || !design.el || !!state.editing;
+    setHidden(dupPageBtn, !state.on || !design.el || !!state.editing);
     if (!dupPageBtn.hidden) {
       const r = document.body.getBoundingClientRect();
       dupPageBtn.style.left = `${Math.round(r.right + 8)}px`; // left/top, not transform: the press scale would scale a translate too
       dupPageBtn.style.top = `${Math.round(r.top)}px`;
     }
 
-    hoverBox.hidden = !state.on || !state.hovered || state.multi.includes(state.hovered) || !!state.editing || spacing.dragging || spacing.hovering;
+    setHidden(hoverBox, !state.on || !state.hovered || state.multi.includes(state.hovered) || !!state.editing || spacing.dragging || spacing.hovering);
     if (!hoverBox.hidden) placeOn(hoverBox, state.hovered);
 
     // Several selected: the main frame (with the working handles) goes around
     // all of them, and each one also gets its own frame (DESIGN.md › Interaction).
     const many = state.multi.length > 1;
     const shown = many ? state.multi.filter((x) => x.isConnected && visible(x)) : [];
-    frame.hidden = many ? !shown.length : !sel || !visible(sel);
+    setHidden(frame, many ? !shown.length : !sel || !visible(sel));
     frame.classList.toggle('group', many);
     const fr = frame.hidden ? null : many ? unionRect(shown) : placeOn(frame, sel); // the footprint (measure, spacing)
     frame.classList.toggle('small', !!fr && Math.min(fr.width, fr.height) < 40); // its handles grab outside only (styles.js)
     if (fr && many) {
       if (frame.style.transform) { frame.style.transform = frame.style.transformOrigin = ''; sizeLabel.removeAttribute('style'); }
       place(frame, fr);
-      sizeLabel.textContent = `${fmtSize(fr.width / view.z)} × ${fmtSize(fr.height / view.z)}`;
-    } else if (fr) sizeLabel.textContent = sizeText(sel);
+      setText(sizeLabel, `${fmtSize(fr.width / view.z)} × ${fmtSize(fr.height / view.z)}`);
+    } else if (fr) setText(sizeLabel, sizeText(sel));
 
     const sibs = sel && !many && state.scope === 'all' ? family(sel).filter((x) => x !== sel && visible(x)) : [];
     drawFrames(sibLayer, sibs); // "All like this": each instance framed like a selected element (handles + size)
@@ -3401,16 +3481,16 @@ function init() {
     lines.forEach((l, i) => {
       const line = measureLayer.children[i * 2];
       const label = measureLayer.children[i * 2 + 1];
-      line.className = 'mline';
+      setClass(line, 'mline');
       place(line, l);
-      label.className = 'mlabel';
-      label.textContent = fmtSize(Math.round((l.d / view.z) * 10) / 10);
+      setClass(label, 'mlabel');
+      setText(label, fmtSize(Math.round((l.d / view.z) * 10) / 10));
       label.style.left = l.left + l.width / 2 + 'px';
       label.style.top = l.top + l.height / 2 + 'px';
     });
     if (lines.target) {
       const box = measureLayer.lastChild;
-      box.className = 'mtarget';
+      setClass(box, 'mtarget');
       place(box, lines.target);
     }
   }

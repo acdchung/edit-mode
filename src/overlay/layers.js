@@ -5,8 +5,9 @@
 // Order is DOM order, top to bottom, which matches how a page reads
 // (Figma lists the topmost layer first; on a web page that's usually last).
 
-import { NOT_LAYER, canvasArea, describe, effectsOf, friendlyName, layerView, onCanvas, visualKids, visualParent } from './util.js';
-import { isRich, isText, textOf } from './changes.js';
+import { NOT_LAYER, canvasArea, describe, effectsOf, layerView, onCanvas, visualKids, visualParent } from './util.js';
+import { layerName } from './names.js';
+import { isRich, isText } from './changes.js';
 import { ICON } from './icons.js';
 
 const INDENT = 14;
@@ -96,18 +97,7 @@ export function createLayers({ state, changes, host, pageRoot, select, selectAll
   function nameOf(n) {
     if (n === pageRoot()) return 'Page'; // the app's root element, like a Figma page
     if (n === canvasArea()) return 'Canvas';
-    if (n.dataset.emName) return n.dataset.emName; // a canvas frame's name ("Page", "Page copy")
-    const kind = { frame: 'Frame', rectangle: 'Rectangle', ellipse: 'Ellipse', image: 'Image', group: 'Group' }[n.dataset.emKind];
-    if (kind) return kind; // drawn on the canvas
-    const tag = n.tagName.toLowerCase();
-    if (n.dataset.emNew && !n.children.length && !isText(n)) return n.style.borderRadius === '50%' ? 'Ellipse' : 'Rectangle';
-    const text = isText(n) ? textOf(n).replace(/\s+/g, ' ').trim() : isRich(n) ? n.textContent.replace(/\s+/g, ' ').trim() : '';
-    if (text) return text.length > 40 ? text.slice(0, 40) + '…' : text;
-    if (tag === 'img') return n.alt || 'Image';
-    if (n.dataset.emNew) return 'Frame';
-    if (tag === 'svg') return n.classList[0] || 'Vector';
-    if (tag === 'input' && !n.classList.length) return n.placeholder || 'Input';
-    return friendlyName(n);
+    return layerName(n);
   }
 
   function iconOf(n) {
