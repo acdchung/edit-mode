@@ -22,6 +22,16 @@ The user, after a pill with 14 vs 17px at its ends: "this is terrible. we need t
 3. **Fix everything on the list in one pass**, rerun the test until it's clean, and keep it as a suite so it can't drift back.
 4. Ask before committing and pushing (public repo).
 
+### Figma bug hunt: 10 fixed, 7 open (2026-12-20)
+About 90 actions probed against Figma (`tests/hunt/`). Fixed and pushed (`56eed3e`, `tests/fixes1.mjs`): resize past the opposite edge, the Text tool's untouched box, ⇧↵ parent, ⌥⌘G Frame selection, ⇧⌘G on page groups made here, code groups sized and resized by what they hold, Tab W → H, short hex, % line height, Delete leaves nothing selected. Open, the user picks which next (each is new behaviour: propose, then build):
+1. Enter selects all children (now: the first).
+2. ⌘A with nothing selected selects every top-level layer.
+3. Number keys set opacity (1 → 10% … 0 → 100%).
+4. Marquee: drag on empty canvas draws a selection box.
+5. Rename layers (double-click the name in Layers, ⌘R); canvas layers are all "Frame"/"Rectangle" today.
+6. ⌥ draws and resizes from the centre.
+7. Esc in a panel field keeps the typed value (fields apply as you type); ask the user what Figma does.
+
 ### Simpler layers: step 3 not started
 Steps 1–2 done 2026-12-20 (skip boxes that draw nothing around one thing at their corner; effect marks in Layers; `tests/layerview.mjs`, `tests/layeraudit.mjs`). Step 3, proposed, not agreed in detail: **Remove wrapper** on the page (⇧⌘G and the right-click menu on page elements, not only the canvas): Push removes the wrapper from the code and moves what it did (size, position) onto the child. Plan it with the user first: it rewrites the app's structure.
 
