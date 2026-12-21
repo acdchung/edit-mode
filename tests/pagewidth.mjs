@@ -5,13 +5,15 @@
 // COPY=<sample copy dir>; leaves its canvas empty for the other suites.
 // Then again with the page stretched by its parent (Next.js's `body flex-col`
 // + `main flex-1`): the copy must keep the page's height, not hug its content.
+// And a window-high page whose content is sized in % (`h-dvh` > `flex-1` > `h-full` >
+// absolute layers, like a game table): those layers must not collapse to 0.
 import { chromium } from 'playwright-core';
 import { rmSync, writeFileSync } from 'node:fs';
 if (!process.env.COPY) throw new Error('Set COPY to the sample copy folder');
 let fails = 0;
 const check = (name, ok, detail = '') => { if (!ok) fails++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`); };
 const b = await chromium.launch({ channel: 'chrome' });
-for (const stretch of [false, true]) {
+for (const stretch of [false, 'parent', 'window']) {
 rmSync(`${process.env.COPY}/.editmode/canvas.json`, { force: true }); // a fresh canvas
 const ctx = await b.newContext({ viewport: { width: 1470, height: 900 }, reducedMotion: 'reduce' });
 await ctx.addInitScript(() => { try { localStorage.setItem('edit-mode:layers', '1'); } catch {} });
@@ -19,8 +21,15 @@ const p = await ctx.newPage();
 const errors = []; p.on('pageerror', (e) => errors.push(e.message));
 const R = (f) => p.evaluate(f);
 await p.goto('http://localhost:5390'); await p.waitForSelector('.page');
-if (stretch) await R(() => { const s = document.createElement('style'); s.textContent = '#root { min-height: 1400px; display: flex; flex-direction: column } #root .page { flex: 1 }'; document.head.append(s); });
-const tag = stretch ? ' (page stretched by its parent)' : '';
+if (stretch === 'parent') await R(() => { const s = document.createElement('style'); s.textContent = '#root { min-height: 1400px; display: flex; flex-direction: column } #root .page { flex: 1 }'; document.head.append(s); });
+if (stretch === 'window') await R(() => {
+  const s = document.createElement('style');
+  s.textContent = '#root .page { height: 100dvh; display: flex; flex-direction: column } .t-area { flex: 1; min-height: 0 } .t-full { position: relative; height: 100% } .t-abs { position: absolute; inset: 0; background: #c33 }';
+  document.head.append(s);
+  const a = document.createElement('div'); a.className = 't-area'; a.innerHTML = '<div class="t-full"><div class="t-abs"></div></div>';
+  document.querySelector('#root .page').prepend(a);
+});
+const tag = stretch ? ` (page sized by its ${stretch})` : '';
 await p.keyboard.press('Alt+KeyE'); await p.waitForTimeout(800);
 
 
@@ -37,6 +46,10 @@ const d = await R(() => {
 check('Duplicate page: the frame is as wide as the whole page' + tag, d.frameW === d.body, JSON.stringify(d));
 check('…and the content sits where it does on the page, at its size' + tag, d.copyLeft === d.origLeft && d.copyW === d.origW && d.copyH === d.origH, JSON.stringify(d));
 check('…centered content stays centered (equal side margins)' + tag, d.ml);
+if (stretch === 'window') {
+  const t = await R(() => [document.querySelector('#root .t-abs').offsetHeight, document.querySelector('[data-em-canvas] .t-abs').offsetHeight]);
+  check('…a layer sized in % inside it keeps its height' + tag, t[0] > 20 && t[0] === t[1], JSON.stringify(t));
+}
 check('no page errors' + tag, errors.length === 0, errors.join(' | '));
 await ctx.close();
 }

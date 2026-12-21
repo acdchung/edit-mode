@@ -372,9 +372,14 @@ function init() {
   // Transitions are off while editing: an edit shows its end value at once (Figma
   // has none), and the panel reads it back right away; mid-transition reads
   // (a button with `transition-[box-shadow]`) made Effects add shadows.
+  // Every layer can be picked: clicks are found with elementsFromPoint, which skips
+  // `pointer-events: none` (a game table's labels and seats), so double-click
+  // couldn't go into them. The glass takes the real clicks, so the page never
+  // gets them. Inline pointer-events stay: lift() sets them so a drag finds what's under it.
   let slowed = [];
   const noTransitions = document.createElement('style');
-  noTransitions.textContent = '*, *::before, *::after { transition: none !important; }';
+  noTransitions.textContent = '*, *::before, *::after { transition: none !important; }\n' +
+    'body *:not(edit-mode-root, [style*="pointer-events"], [style*="pointer-events"] *) { pointer-events: auto !important; }';
   function calmPage(on) {
     for (const [a, rate] of slowed) a.playbackRate = rate;
     slowed = [];
@@ -2120,9 +2125,10 @@ function init() {
       const centered = Math.abs(left - right) <= 1;
       matchLook(made, { position: 'static', height: 'auto', width: `${Math.round(r.width)}px`,
         'margin-top': '0px', 'margin-bottom': '0px', 'margin-left': centered ? 'auto' : `${left}px`, 'margin-right': centered ? 'auto' : '0px' });
-      // A root stretched by its parent (Next's `body flex-col` + `main flex-1`, h-screen, a grid row) keeps its height:
-      // without it the copy shrinks to its content. Only when it came out shorter, so a hugging page still hugs.
-      if (made.copy.offsetHeight < root.offsetHeight) made.copy.style.setProperty('min-height', `${root.offsetHeight}px`);
+      // A root sized by the window or its parent (`h-dvh`, Next's `body flex-col` + `main flex-1`) keeps its height,
+      // fixed like a Figma frame: a min-height isn't enough for children sized in % (`flex-1` > `h-full` > absolute
+      // layers came out 0 tall). Only when it came out shorter, so a page that hugs its content still hugs.
+      if (made.copy.offsetHeight < root.offsetHeight) made.copy.style.setProperty('height', `${root.offsetHeight}px`);
     });
     select(f);
     // The view stays put (no jump); only if the copy landed completely out of sight, fit page and canvas.

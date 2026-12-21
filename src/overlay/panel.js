@@ -2147,7 +2147,7 @@ export function createPanel(ctx) {
       });
     });
   });
-  const strokeWeight = numField({ prefix: ICON.weight, title: 'Stroke weight',
+  const strokeWeight = numField({ prefix: ICON.weight, title: 'Stroke weight', min: 1, // ↓ stops at 1: at 0 CSS has no stroke left (type 0 to remove it)
     read: () => fmt(stroke()?.width ?? 0),
     write: (t) => {
       if (!isNumber(t)) return false;
@@ -2803,7 +2803,9 @@ export function createPanel(ctx) {
       add.hidden = !isEmpty;
       sec.classList.toggle('empty', isEmpty);
     };
-    const solid = any((x, s) => !isClear(s.backgroundColor) || fillHidden());
+    // A fill at 0% is still a fill (Figma); only no fill at all (`transparent`) has no row. And the row
+    // you're typing in never goes away under you (↓ to 0% on a black fill).
+    const solid = any((x, s) => s.backgroundColor !== 'rgba(0, 0, 0, 0)' || fillHidden()) || fillRow.contains(shadow.activeElement);
     fillRow.hidden = !solid;
     empty(fill, fillAdd, !solid && !any((x) => bgModel(x).length > 0));
     fillAdd.hidden = false; // fills stack: + always adds one on top
