@@ -10,7 +10,7 @@
 // old inline value is saved. Calls made inside the same `group` (one typing
 // session in a field, one drag) merge into a single undo step.
 
-import { ATTR, describe, family, familyKey, friendlyName, sameSource, visualKids, visualParent } from './util.js';
+import { ATTR, NEG_GAP, describe, family, familyKey, friendlyName, negGap, negGapProp, sameSource, visualKids, visualParent } from './util.js';
 
 export const TEXT = '#text';
 export const RICH = '#rich'; // a rich text layer's markup (10a)
@@ -329,16 +329,26 @@ export function createChanges(onChange, { getSelection = () => [], setSelection 
   }
 
   // ---------- edits ----------
+  // A negative gap (util.js NEG_GAP) sits in the custom property for the frame's direction:
+  // set with the gap, moved when the direction changes, cleared by a gap of 0 or more.
+  function placeNegGap(st, x, v) {
+    for (const p of NEG_GAP) { touch(st, x, p); write(x, p, ['', '']); }
+    if (v) write(x, negGapProp(getComputedStyle(x)), [v, 'important']);
+  }
   function set(el, scope, prop, value) {
     const t = targets(el, scope);
     const st = step();
     const key = `${t.key}|${prop}`;
-    const from = entries.get(key)?.from ?? getComputedStyle(el).getPropertyValue(prop);
+    const gap = prop === 'gap';
+    const now = (x) => (gap && negGap(x)) || getComputedStyle(x).getPropertyValue(prop);
+    const from = entries.get(key)?.from ?? now(el);
+    const neg = gap && parseFloat(value) < 0;
     for (const x of t.els) {
       touch(st, x, prop);
-      x.style.setProperty(prop, value, 'important');
+      x.style.setProperty(prop, neg ? '0px' : value, 'important');
+      if (gap || (prop === 'flex-direction' && negGap(x))) placeNegGap(st, x, neg ? value : gap ? null : negGap(x));
     }
-    const to = getComputedStyle(el).getPropertyValue(prop);
+    const to = now(el);
     // Sizes compute to pixels either way, so "same number" can still be a real
     // change (Hug → Fixed at 40px). It's a no-op only once it's back to the
     // original inline value.
@@ -346,7 +356,7 @@ export function createChanges(onChange, { getSelection = () => [], setSelection 
     const intent = (SIZE.test(prop) || PLACE.test(prop)) && value !== orig; // also positions: 5% or calc(50% …) can measure the same as before
     // Back where it started (e.g. typing the value it already had): put the
     // original inline style back instead of leaving an !important copy.
-    if (to === from && !intent) for (const x of t.els) write(x, prop, original.get(x).get(prop));
+    if (to === from && !intent) for (const x of t.els) for (const p of gap ? [prop, ...NEG_GAP] : [prop]) write(x, p, original.get(x).get(p));
     put(key, to === from && !intent ? null
       : { kind: 'style', ...meta(el, t), property: prop, from: to === from ? orig || 'auto' : from, to: to === from ? value : to, value });
     onChange();
@@ -468,8 +478,10 @@ export function createChanges(onChange, { getSelection = () => [], setSelection 
     const t = targets(el, scope);
     const st = step();
     for (const x of t.els) {
-      touch(st, x, prop);
-      write(x, prop, original.get(x).get(prop));
+      for (const p of prop === 'gap' ? [prop, ...NEG_GAP] : [prop]) {
+        touch(st, x, p);
+        write(x, p, original.get(x).get(p));
+      }
     }
     put(`${t.key}|${prop}`, null);
     onChange();

@@ -15,7 +15,7 @@
 // Nothing is recorded while you work, so it can't drift and survives reloads.
 // Things on the canvas outside any copy aren't compared (B3d: "Build this").
 
-import { ATTR, NOT_LAYER, canvasArea, describe } from './util.js';
+import { ATTR, NEG_GAP, NOT_LAYER, canvasArea, describe, negGap } from './util.js';
 import { isRich, isText, richMarkup, textOf } from './changes.js';
 import { constraintOf, frameBox } from './constraints.js';
 
@@ -134,9 +134,17 @@ function near(el) {
   return { element: describe(el), source: src, index: same.indexOf(el) };
 }
 
+// A negative gap (util.js NEG_GAP) is sent as what it means: `gap` below 0.
+const GAP = /^(row-|column-)?gap$/;
 const inlineStyles = (n) => {
   const out = {};
-  for (let i = 0; i < n.style.length; i++) out[n.style[i]] = n.style.getPropertyValue(n.style[i]);
+  const neg = negGap(n);
+  for (let i = 0; i < n.style.length; i++) {
+    const p = n.style[i];
+    if (neg && (GAP.test(p) || NEG_GAP.includes(p))) continue;
+    out[p] = n.style.getPropertyValue(p);
+  }
+  if (neg) out.gap = neg;
   return out;
 };
 // Two computed values that render the same, written differently: what Claude
@@ -226,6 +234,13 @@ export function compareCopy({ top, roots }, copy = { id: 0, name: copyName(top) 
     for (let i = 0; i < c.style.length; i++) {
       const p = c.style[i];
       if (isRoot.has(c) && ROOT_SLOT.test(p)) continue;
+      if (negGap(c) && GAP.test(p)) continue; // the negative gap below stands for it
+      if (NEG_GAP.includes(p)) {
+        const from = os.flexDirection.startsWith('column') ? os.rowGap : os.columnGap;
+        const to = negGap(c);
+        if (to !== from) out.push({ kind: 'style', ...ref(o), property: 'gap', from, to, value: to });
+        continue;
+      }
       if (placed.has(c) && PLACE.test(p)) continue;
       const to = cs.getPropertyValue(p), from = os.getPropertyValue(p);
       if (sameValue(p, to, from)) continue;

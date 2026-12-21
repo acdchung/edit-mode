@@ -6,7 +6,7 @@
 // `changes.set(...)`, which previews the edit as an inline style.
 
 import {
-  ATTR, NOT_LAYER, box, colorFromText, describe, family, fmt, isNumber, num, onCanvas, parseColor, parseSrc, placedOf, resolveColor, sameSource,
+  ATTR, NOT_LAYER, box, colorFromText, describe, family, fmt, isNumber, negGap, num, onCanvas, parseColor, parseSrc, placedOf, resolveColor, sameSource,
 } from './util.js';
 import { isText } from './changes.js';
 import { firstFamily, googleFamilies, googleReady, googleStyles, loadGoogle, loadLocal, localFamilies, localStatus, localStyles, useFont } from './fonts.js';
@@ -1030,12 +1030,13 @@ export function createPanel(ctx) {
 
 
   const gapRow = row('two',
-    numField({ prefix: ICON.gap, title: 'Gap between children', hint: 'gap',
+    numField({ prefix: ICON.gap, title: 'Gap between children', hint: 'gap', min: -Infinity,
       // Figma's auto spacing (children pushed to the ends, space shared between them):
       // pick "Auto" from the menu, or type "auto". No preset numbers (DESIGN.md).
       picks: () => ['Auto'], pickTitle: 'Auto spacing',
       read: (el, cs) => {
         if (/flex/.test(cs.display) && cs.justifyContent === 'space-between') return 'Auto';
+        if (negGap(el)) return fmt(num(negGap(el)));
         const v = cs.flexDirection.startsWith('column') ? cs.rowGap : cs.columnGap;
         return v === 'normal' ? '0' : fmt(num(v));
       },
@@ -1046,8 +1047,18 @@ export function createPanel(ctx) {
           return apply('justify-content', 'space-between');
         }
         if (cs.justifyContent === 'space-between') apply('justify-content', 'flex-start');
-        return pxWriter('gap')(t);
+        // Negative gap (children overlap) is auto layout only, as in Figma: a grid stops at 0.
+        return pxWriter('gap', { min: /flex/.test(cs.display) ? -Infinity : 0 })(t);
       } }));
+  // The icon shows the stack's direction: arrows apart sideways in a row, up and down in a column.
+  const gapIcon = gapRow.querySelector('.pre');
+  fields.push(() => {
+    const el = sel();
+    if (!el) return;
+    const cs = getComputedStyle(el);
+    const dir = /flex/.test(cs.display) && isCol(cs) ? 'gapV' : 'gap';
+    if (gapIcon.dataset.icon !== dir) { gapIcon.dataset.icon = dir; gapIcon.innerHTML = ICON[dir]; }
+  });
   // Auto layout (flexbox): direction, alignment on both axes, gap.
   const ALIGN = { 'flex-start': 'start', start: 'start', normal: 'start', center: 'center', 'flex-end': 'end', end: 'end',
                   'space-between': 'between', stretch: 'stretch' };

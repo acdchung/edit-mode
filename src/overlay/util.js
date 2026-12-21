@@ -28,6 +28,20 @@ function ownRect(el) {
   return r;
 }
 
+// Negative gap (Figma's negative spacing: children overlap). CSS has no negative gap, so the
+// frame keeps `gap: 0` and holds the value in a custom property named for the side it pulls;
+// NEG_GAP_CSS gives every child after the first that negative margin. Push writes it the same
+// way (apply-edits.md rule 4).
+const NEG_SIDE = { row: 'left', 'row-reverse': 'right', column: 'top', 'column-reverse': 'bottom' };
+export const NEG_GAP = Object.values(NEG_SIDE).map((s) => `--em-gap-${s}`);
+export const negGapProp = (cs) => `--em-gap-${NEG_SIDE[cs.flexDirection] || 'left'}`;
+export const negGap = (el) => {
+  for (const p of NEG_GAP) { const v = el.style?.getPropertyValue(p); if (v) return v.trim(); }
+  return null;
+};
+export const NEG_GAP_CSS = Object.values(NEG_SIDE)
+  .map((s) => `[style*="--em-gap-${s}"] > :not(:first-child) { margin-${s}: var(--em-gap-${s}) !important; }`).join('\n');
+
 export const fmt = (n) => String(Math.round(n * 10) / 10);
 export const num = (v) => {
   const n = parseFloat(v);

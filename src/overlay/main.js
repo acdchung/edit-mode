@@ -3,7 +3,7 @@
 // and its CSS can't touch the app.
 
 import { STYLES } from './styles.js';
-import { ATTR, CANVAS_ATTR, NOT_LAYER, box, groupBox, outline, canvasArea, describe, family, friendlyName, num, onCanvas, parseColor, passThrough, resolveColor, placedDesigns, placedOf, PLACED_ATTR, sameSource, view, visualKids, visualParent } from './util.js';
+import { ATTR, CANVAS_ATTR, NEG_GAP_CSS, NOT_LAYER, box, groupBox, outline, canvasArea, describe, family, friendlyName, num, onCanvas, parseColor, passThrough, resolveColor, placedDesigns, placedOf, PLACED_ATTR, sameSource, view, visualKids, visualParent } from './util.js';
 import { createCanvas } from './canvas.js';
 import { createChanges, editsRich, isRich, isText } from './changes.js';
 const editable = (el) => isText(el) || isRich(el); // a text layer: plain, or with styled words inside (10a)
@@ -451,7 +451,11 @@ function init() {
   const noTransitions = document.createElement('style');
   noTransitions.textContent = '*, *::before, *::after { transition: none !important; }\n' +
     'body *:not(edit-mode-root, [style*="pointer-events"], [style*="pointer-events"] *) { pointer-events: auto !important; }';
+  // Negative gaps (util.js NEG_GAP) are drawn by this sheet; it stays after Edit Mode is off, with the edits.
+  const negGapSheet = document.createElement('style');
+  negGapSheet.textContent = NEG_GAP_CSS;
   function calmPage(on) {
+    if (!negGapSheet.isConnected) document.head.append(negGapSheet);
     for (const [a, rate] of slowed) a.playbackRate = rate;
     slowed = [];
     if (!on) { noTransitions.remove(); return; }

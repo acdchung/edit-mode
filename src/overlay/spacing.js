@@ -9,7 +9,7 @@
 // Zones are computed from the live layout every frame, so they follow
 // zoom, pan and the edit itself. Values are CSS px (screen ÷ view.z).
 
-import { fmt, num, view } from './util.js';
+import { fmt, negGap, num, view } from './util.js';
 
 const GRAB = 10; // how thick a bar's grab area is, in screen px (0 padding still gets one); its middle clears the frame's edge handles
 const GRAB_LONG = 18; // how long it is, along the bar
@@ -63,16 +63,18 @@ export function createSpacing({ layer, label, changes, state, focusGap, drill })
       .filter((k) => k.width || k.height)
       .sort((a, b) => (row ? a.left - b.left : a.top - b.top));
     const auto = cs.justifyContent === 'space-between';
-    const set = num(row ? cs.columnGap : cs.rowGap); // 'normal' → 0
+    const set = negGap(el) ? num(negGap(el)) : num(row ? cs.columnGap : cs.rowGap); // 'normal' → 0
     for (let i = 0; i < kids.length - 1; i++) {
       const a = kids[i];
       const b = kids[i + 1];
       const sameLine = row ? b.top < a.bottom && a.top < b.bottom : b.left < a.right && a.left < b.right;
       const g = row ? b.left - a.right : b.top - a.bottom;
-      if (!sameLine || g < -0.5) continue;
+      // A negative gap (overlapping children) gets its bar over the overlap, so it can be dragged back.
+      if (!sameLine || (g < -0.5 && set >= 0)) continue;
+      const from = g < 0 ? (row ? b.left : b.top) : (row ? a.right : a.bottom);
       const rect = row
-        ? R(a.right, content.top, g, content.bottom - content.top)
-        : R(content.left, a.bottom, content.right - content.left, g);
+        ? R(from, content.top, Math.abs(g), content.bottom - content.top)
+        : R(content.left, from, content.right - content.left, Math.abs(g));
       if ((row ? rect.height : rect.width) < MIN_LONG) continue;
       const hit = { ...rect };
       if (row && hit.width < GRAB) { hit.left -= (GRAB - hit.width) / 2; hit.width = GRAB; }
@@ -139,7 +141,7 @@ export function createSpacing({ layer, label, changes, state, focusGap, drill })
     const d = drag.axis === 'x' ? ev.clientX - drag.x0 : ev.clientY - drag.y0;
     if (!drag.moved && Math.abs(d) < 3) return;
     drag.moved = true;
-    let v = Math.max(0, drag.start + (drag.sign * d) / z);
+    let v = Math.max(drag.flex ? -Infinity : 0, drag.start + (drag.sign * d) / z); // past 0 overlaps (auto layout only)
     v = ev.shiftKey ? Math.round(v / 8) * 8 : Math.round(v);
     drag.alt = !!drag.side && ev.altKey;
     const key = `${v}|${drag.alt}`;
@@ -188,7 +190,7 @@ export function createSpacing({ layer, label, changes, state, focusGap, drill })
     const el = state.selected;
     const cs = getComputedStyle(el);
     drag = {
-      id: z.id, el, side: z.side, axis: z.axis, start: z.value,
+      id: z.id, el, side: z.side, axis: z.axis, start: z.value, flex: !z.side && /flex/.test(cs.display),
       // Padding: drag toward the content grows it. Gap: right / down grows it.
       sign: z.side === 'bottom' || z.side === 'right' ? -1 : 1,
       opp: z.side ? cs.getPropertyValue(`padding-${OPPOSITE[z.side]}`) : null,
