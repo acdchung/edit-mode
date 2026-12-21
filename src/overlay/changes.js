@@ -459,7 +459,10 @@ export function createChanges(onChange, { getSelection = () => [], setSelection 
     while (branch.parentElement !== parent) branch = branch.parentElement;
     const moved = ordered.some((x) => x.parentElement !== parent);
     const st = step();
-    for (const x of ordered) touch(st, x, POS);
+    for (const x of ordered) {
+      touch(st, x, POS);
+      if (!moveOrigin.has(x)) moveOrigin.set(x, { parent: x.parentElement, index: indexOf(x) }); // where it was, if it's ungrouped again
+    }
     const wrap = document.createElement('div');
     wrap.dataset.emNew = String(++newSeq);
     touch(st, wrap, POS);
@@ -471,6 +474,38 @@ export function createChanges(onChange, { getSelection = () => [], setSelection 
     });
     onChange();
     return wrap;
+  }
+
+  // A group made here (⌘G), not in the code yet.
+  const madeGroup = (el) => !!el?.dataset?.emNew && entries.has(`new:${el.dataset.emNew}|#group`);
+  // ⇧⌘G on such a group: what it holds goes back out where the group sits, and the group is
+  // forgotten (its own edits too), so Push never hears of it. Things that came from elsewhere
+  // and now sit somewhere new are moves. Returns what it held.
+  function ungroup(wrap) {
+    const kids = [...wrap.children];
+    const parent = wrap.parentElement;
+    const st = step();
+    touch(st, wrap, POS);
+    for (const x of kids) touch(st, x, POS);
+    for (const x of kids) parent.insertBefore(x, wrap);
+    wrap.remove();
+    const id = idOf(wrap), fam = familyKey(wrap);
+    for (const k of [...entries.keys()]) if (k === `new:${wrap.dataset.emNew}|#group` || k.startsWith(`one:${id}|`) || k.startsWith(`all:${fam}|`)) entries.delete(k);
+    for (const x of kids) {
+      const origin = moveOrigin.get(x);
+      if (!origin) continue;
+      const t = targets(x, 'one');
+      const same = x.parentElement === origin.parent && indexOf(x) === origin.index;
+      put(`${t.key}|#move`, same ? null : {
+        kind: 'move', ...meta(x, t),
+        from: origin.index, fromParent: near(origin.parent),
+        to: indexOf(x), parent: near(x.parentElement),
+        after: near(x.previousElementSibling), before: near(x.nextElementSibling),
+        visual: visualSpot(x),
+      });
+    }
+    onChange();
+    return kids;
   }
 
   // Put a property back to how it was before this session (drops the change).
@@ -629,6 +664,13 @@ export function createChanges(onChange, { getSelection = () => [], setSelection 
     onChange();
     return true;
   }
+  // Steps so far, and back to that many with no redo (the Text tool's box, left without typing).
+  const depth = () => undoStack.length;
+  function dropTo(n) {
+    while (undoStack.length > n) restore(undoStack.pop());
+    redoStack = [];
+    onChange();
+  }
   function redo() {
     const st = redoStack.pop();
     if (!st) return false;
@@ -701,7 +743,7 @@ export function createChanges(onChange, { getSelection = () => [], setSelection 
   }
 
   return {
-    insert, group: groupEls,
+    insert, group: groupEls, ungroup, madeGroup, depth, dropTo,
     set, move, revert, has, hidden, remove, beginText, endText, textToRich, undo, redo, discardAll, batch, reapply,
     get count() { return list().length; },
     list,

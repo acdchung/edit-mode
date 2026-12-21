@@ -312,7 +312,8 @@ function init() {
       ['back', 'Send to back', `${O}${C}[`, none, () => reorderSelection('back')],
       '-',
       ['group', 'Group selection', `${C}G`, none, groupSelection],
-      ['ungroup', 'Ungroup', `${S}${C}G`, none || (!els.every(onCanvas) && 'On the live page, structure stays as the code has it')
+      ['frame', 'Frame selection', `${O}${C}G`, none, () => groupSelection('frame')],
+      ['ungroup', 'Ungroup', `${S}${C}G`, none || (!els.every((k) => onCanvas(k) || changes.madeGroup(k)) && 'Wrappers from the code stay as the code has them')
         || (!els.some((k) => k.children.length) && 'Nothing inside to ungroup'), ungroupSelection],
       flex ? ['unal', 'Remove auto layout', `${O}${S}A`, none, removeAutoLayout] : ['al', 'Add auto layout', `${S}A`, none, autoLayoutSelection],
       '-',
@@ -1975,10 +1976,11 @@ function init() {
     } else Object.assign(info.styles, rhythm(drop.container, drop.toIndex));
     if (onCanvas(drop.container)) el.dataset.emKind = info.what; // frame / rectangle / ellipse / text, kept across reloads
     for (const [k, v] of Object.entries(info.styles)) el.style.setProperty(k, v);
+    const depth = changes.depth();
     changes.insert(el, drop.container, drop.toIndex, info);
     setTool('select');
     select(el);
-    if (tool === 'text') startText(el);
+    if (tool === 'text') { freshText = { el, depth }; startText(el); el.addEventListener('input', () => { if (freshText?.el === el) freshText.typed = true; }, { once: true }); }
   }
 
   // Spacing for a new element dropped into a normal (non auto layout)
@@ -2408,9 +2410,11 @@ function init() {
     panel.show(state.selected);
   }
 
-  function groupSelection() {
+  // ⌘G groups; ⌥⌘G frames (Figma's "Frame selection"). On the live page both are a wrapper in the code.
+  function groupSelection(kind = 'group') {
+    const els = selection();
+    if (els.length && els.every((k) => onCanvas(k)) && (els.length > 1 || kind === 'frame')) return canvasGroup(els, kind);
     if (state.multi.length < 2) return null;
-    if (state.multi.every((k) => onCanvas(k))) return canvasGroup(state.multi);
     const wrap = changes.group(state.multi);
     select(wrap);
     return wrap;
@@ -2481,7 +2485,7 @@ function init() {
   // ⌘G on the canvas: a group around them, the size of what's inside, with
   // everything staying where it is (in a free frame the group is placed
   // there; in auto layout it takes their place in the flow).
-  function canvasGroup(els) {
+  function canvasGroup(els, kind = 'group') {
     els = inOrder(els);
     const rects = els.map((k) => k.getBoundingClientRect());
     const u = unionRect(els);
@@ -2494,13 +2498,13 @@ function init() {
     const inFlow = p0 !== canvasArea() && !/flex|grid/.test(getComputedStyle(p0).display) &&
       els.every((k) => !/absolute|fixed/.test(getComputedStyle(k).position));
     if (inFlow) {
-      changes.batch(g, () => { wrap = changes.group(els); wrap.dataset.emKind = 'group'; });
+      changes.batch(g, () => { wrap = changes.group(els); wrap.dataset.emKind = kind; });
       selectAll([wrap]);
       return wrap;
     }
     changes.batch(g, () => {
       wrap = changes.group(els);
-      wrap.dataset.emKind = 'group';
+      wrap.dataset.emKind = kind; // a frame from the selection: no fill and no clipping, so nothing looks different
       const p = wrap.parentElement;
       changes.set(wrap, 'one', 'width', `${Math.round(u.width / view.z)}px`);
       changes.set(wrap, 'one', 'height', `${Math.round(u.height / view.z)}px`);
@@ -2519,9 +2523,16 @@ function init() {
 
   // ⇧⌘G: ungroup. What was inside takes its place, staying where it is.
   function ungroupSelection() {
+    const mine = selection().filter((k) => !onCanvas(k) && changes.madeGroup(k)); // on the live page: groups made here, not yet in the code
+    if (mine.length) {
+      const freed = [];
+      changes.batch(`ungroup:${Date.now()}`, () => { for (const w of mine) freed.push(...changes.ungroup(w)); });
+      selectAll(freed);
+      return;
+    }
     const els = selection().filter((k) => onCanvas(k) && k.children.length && k.parentElement);
     if (!els.length) {
-      if (state.selected && !onCanvas(state.selected)) toast('Ungroup works on the canvas', 'On the live page, structure stays as the code has it.', { ms: 2500 });
+      if (state.selected && !onCanvas(state.selected)) toast('Only groups made here ungroup', 'Wrappers from the code stay as the code has them.', { ms: 2500 });
       return;
     }
     const g = `ungroup:${Date.now()}`;
@@ -2589,10 +2600,9 @@ function init() {
 
   function deleteSelection() {
     const els = state.multi.length ? state.multi : [state.selected];
-    const parent = pickable(els[0].parentElement);
     const g = `delete:${Date.now()}`;
     changes.batch(g, () => { for (const x of els) changes.remove(x, els.length > 1 ? 'one' : state.scope); });
-    select(parent);
+    select(null); // nothing selected afterwards (Figma)
   }
 
   // ---------- Text editing ----------
@@ -2762,6 +2772,7 @@ function init() {
     for (const t of POINTER_EVENTS) window.addEventListener(t, guardWhileEditing, true);
   }
 
+  let freshText = null; // { el, depth, typed }: text just made with the Text tool
   function stopText() {
     const el = state.editing;
     if (!el) return;
@@ -2781,9 +2792,14 @@ function init() {
     changes.endText(state.scope); // rich text + "All like this": a structure change goes to every instance
     glass.hidden = !state.on;
     frame.classList.remove('editing');
-    if (el.dataset.emNew && !el.textContent.trim()) { // empty new text: gone, like Figma
+    const fresh = freshText?.el === el ? freshText : null;
+    freshText = null;
+    if (fresh && (!fresh.typed || !el.textContent.trim())) { // the Text tool's box, left without typing or emptied: as if never drawn (Figma)
+      changes.dropTo(fresh.depth);
+      select(null);
+    } else if (el.dataset.emNew && !el.textContent.trim()) { // empty new text: gone, like Figma
       changes.remove(el, 'one');
-      select(pickable(el.parentElement));
+      select(null);
     }
     panel.refresh(true);
   }
@@ -2822,7 +2838,11 @@ function init() {
       e.stopPropagation();
       handle.setPointerCapture(e.pointerId);
       const dir = handle.dataset.dir;
+      // A group made by code (an empty box around things placed by position): its handles sit
+      // around what it holds, and resizing scales those (Figma's group), never the empty box.
+      // r0 (unionRect) is already that outline.
       const els = state.multi.length > 1 ? state.multi.filter((k) => k.isConnected && visible(k)) : [el];
+      const grp = els.length === 1 && groupBox(el) ? panel.groupStart(el) : null;
       const scope = els.length > 1 ? 'one' : state.scope;
       const start = els.map((k) => [k, box(k), isLoose(k) && frameBox(k)]); // CSS px
       // One rotated layer: the handles sit on its own (turned) edges, so the drag is read
@@ -2835,6 +2855,9 @@ function init() {
       const y0 = e.clientY;
       const group = `resize:${Date.now()}`;
       const ts = snapTargetsFor(els);
+      // Past the opposite edge (Figma): one thing placed freely carries on out the other side;
+      // anything in a layout (or several, or turned) stops at 1px.
+      const flips = start.length === 1 && !!start[0][2] && !deg && !grp;
 
       const move = (ev) => {
         if (!(ev.buttons & 1)) return up(); // the button is up (a lost release): hovering must never resize
@@ -2843,6 +2866,7 @@ function init() {
         const dy = deg ? -sx * sin + sy * cos : sy;
         let w = r0.width + (dir.includes('e') ? dx : dir.includes('w') ? -dx : 0);
         let h = r0.height + (dir.includes('s') ? dy : dir.includes('n') ? -dy : 0);
+        if (!flips) { w = Math.max(w, view.z); h = Math.max(h, view.z); } // 1 CSS px
         const lock = (ev.shiftKey || state.ratio.has(el)) && r0.width && r0.height; // el: the primary // Shift or constrain proportions
         if (lock) {
           const ratio = r0.width / r0.height;
@@ -2850,7 +2874,7 @@ function init() {
           if (corner ? Math.abs(w / r0.width - 1) > Math.abs(h / r0.height - 1) : /[ew]/.test(dir)) h = w / ratio;
           else w = h * ratio;
           snapper.clear();
-        } else if (!ev.ctrlKey && !deg) { // snap the dragged edge, or the size to another's (⌃ resizes freely)
+        } else if (!ev.ctrlKey && !deg && w > 0 && h > 0) { // snap the dragged edge, or the size to another's (⌃ resizes freely)
           const at = (ww, hh) => {
             const left = dir.includes('w') ? r0.right - ww : r0.left, top = dir.includes('n') ? r0.bottom - hh : r0.top;
             return { left, top, width: ww, height: hh, right: left + ww, bottom: top + hh };
@@ -2861,15 +2885,20 @@ function init() {
           snapper.show(at(w, h), ts, s.size);
         } else snapper.clear();
         // New size of each element: scaled with the frame (or, from nothing, the frame's own size).
-        const size = (b0, frame0, now) => Math.max(0, Math.round(frame0 ? b0 * (now / frame0) : now / view.z)); // screen → CSS px
+        const size = (b0, frame0, now) => Math.round(frame0 ? b0 * (now / frame0) : now / view.z); // screen → CSS px; below 0 = flipped over
         changes.batch(group, () => {
+          if (grp) { // a code group: what it holds scales about the opposite edge (Figma)
+            const kx = lock || /[ew]/.test(dir) ? w / r0.width : 1, ky = lock || /[ns]/.test(dir) ? h / r0.height : 1;
+            panel.scaleGroup(el, kx, ky, (dir.includes('w') ? r0.right : r0.left) / view.z, (dir.includes('n') ? r0.bottom : r0.top) / view.z, grp);
+            return;
+          }
           for (const [k, b, fb] of start) {
-            const nw = size(b.width, r0.width, w);
-            const nh = size(b.height, r0.height, h);
-            if (fb) { // placed freely: the opposite edge stays put (Figma), constraints kept
+            const sw = size(b.width, r0.width, w), sh = size(b.height, r0.height, h); // signed
+            const nw = Math.max(1, Math.abs(sw)), nh = Math.max(1, Math.abs(sh));
+            if (fb) { // placed freely: the opposite edge stays put (Figma), constraints kept; past it, the box carries on out that side
               const to = {};
-              if (lock || /[ew]/.test(dir)) Object.assign(to, { w: nw, x: dir.includes('w') ? fb.x + fb.w - nw : fb.x });
-              if (lock || /[ns]/.test(dir)) Object.assign(to, { h: nh, y: dir.includes('n') ? fb.y + fb.h - nh : fb.y });
+              if (lock || /[ew]/.test(dir)) Object.assign(to, { w: nw, x: dir.includes('w') ? (sw < 0 ? fb.x + fb.w : fb.x + fb.w - nw) : (sw < 0 ? fb.x - nw : fb.x) });
+              if (lock || /[ns]/.test(dir)) Object.assign(to, { h: nh, y: dir.includes('n') ? (sh < 0 ? fb.y + fb.h : fb.y + fb.h - nh) : (sh < 0 ? fb.y - nh : fb.y) });
               if (deg) { // turned about its centre: move the centre along its own axes, so the opposite edge stays put on screen
                 const ww = to.w ?? fb.w, hh = to.h ?? fb.h;
                 const ex = dir.includes('e') ? 1 : dir.includes('w') ? -1 : 0, ey = dir.includes('s') ? 1 : dir.includes('n') ? -1 : 0;
@@ -3091,7 +3120,7 @@ function init() {
       if (state.styleClip) panel.pasteStyle(state.styleClip);
       return;
     }
-    if (mod && e.code === 'KeyG' && !e.shiftKey) { stop(); groupSelection(); return; }
+    if (mod && e.code === 'KeyG' && !e.shiftKey) { stop(); groupSelection(e.altKey ? 'frame' : 'group'); return; } // ⌥⌘G: frame selection (Figma)
     if (mod && e.code === 'KeyG' && e.shiftKey) { stop(); ungroupSelection(); return; } // ⇧⌘G (Figma)
     if (mod && /^Bracket(Left|Right)$/.test(e.code) && state.selected) { // ⌘] ⌘[ ⌥⌘] ⌥⌘[ (Figma), also blocks the browser's Back
       stop();
@@ -3142,6 +3171,12 @@ function init() {
 
     const sel = state.selected;
     if (sel && !mod) {
+      if (e.key === 'Enter' && !onControl && e.shiftKey) { // ⇧↵: the parent (Figma); at the top level, stays
+        stop();
+        const root = rootOf(sel);
+        if (sel !== root && root.contains(sel)) select(pickable(levelUp(sel)) || sel);
+        return;
+      }
       if (e.key === 'Enter' && !onControl) {
         stop();
         if (editable(sel)) startText(sel);

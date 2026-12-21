@@ -6,7 +6,7 @@
 // `changes.set(...)`, which previews the edit as an inline style.
 
 import {
-  ATTR, NOT_LAYER, box, colorFromText, describe, family, fmt, isNumber, negGap, num, onCanvas, parseColor, parseSrc, passThrough, placedOf, resolveColor, sameSource, titleWhenCut,
+  ATTR, NOT_LAYER, box, colorFromText, groupBox, groupKids, outline, view, describe, family, fmt, isNumber, negGap, num, onCanvas, parseColor, parseSrc, passThrough, placedOf, resolveColor, sameSource, titleWhenCut,
 } from './util.js';
 import { isText } from './changes.js';
 import { firstFamily, googleFamilies, googleReady, googleStyles, loadGoogle, loadLocal, localFamilies, localStatus, localStyles, useFont } from './fonts.js';
@@ -512,6 +512,7 @@ export function createPanel(ctx) {
     if (def.suffix) wrap.append(h('span', 'sfx', def.suffix));
     if (def.picks || def.pickPop) {
       const pickBtn = h('button', 'pick', ICON.chevron);
+      pickBtn.tabIndex = -1; // Tab goes field to field (Figma)
       pickBtn.title = def.pickTitle || 'Values used on this page';
       pickBtn.setAttribute('aria-label', def.pickTitle || `${def.title} suggestions`);
       const set = (v) => {
@@ -528,6 +529,7 @@ export function createPanel(ctx) {
     if (def.modes) {
       modeTag = h('span', 'mode-tag');
       const modeBtn = h('button', 'pick', ICON.chevron);
+      modeBtn.tabIndex = -1;
       modeBtn.title = `${def.title} sizing: fixed, hug or fill`;
       modeBtn.setAttribute('aria-label', `${def.title} sizing`);
       modeBtn.addEventListener('click', () => {
@@ -544,6 +546,7 @@ export function createPanel(ctx) {
     const min = def.min ?? 0;
     const max = def.max ?? Infinity;
     const clamp = (v) => Math.min(max, Math.max(min, v));
+    const unitOf = (text) => (def.suffix !== '%' && /^-?[\d.]+\s*%$/.test(text.trim()) ? '%' : ''); // 150% line height stays in %
     let focusGroup = null;
     const commit = (group, final = false) => {
       let text = input.value.trim().replace(/\s*%$/, def.suffix === '%' ? '' : '%');
@@ -568,7 +571,7 @@ export function createPanel(ctx) {
       const d = dir * (big ? 10 : def.step ?? 1);
       if (input.value.trim() === MIXED) return shiftEach(focusGroup, readOne, d);
       const n = isNumber(input.value.trim()) ? +input.value : num(input.value);
-      input.value = fmt(clamp(n + d));
+      input.value = fmt(clamp(n + d)) + unitOf(input.value);
       commit(focusGroup);
     };
 
@@ -599,13 +602,13 @@ export function createPanel(ctx) {
         e.preventDefault();
         handle.setPointerCapture(e.pointerId);
         const x0 = e.clientX;
-        const start = num(input.value);
+        const start = num(input.value), unit = unitOf(input.value);
         const starts = input.value.trim() === MIXED ? new Map(picked().map((el) => [el, withEl(el, () => readOne(el))])) : null;
         const group = `f${id}:scrub:${Date.now()}`;
         const move = (ev) => {
           const d = Math.round((ev.clientX - x0) / 2) * (ev.shiftKey ? 10 : def.step ?? 1);
           if (starts) return shiftEach(group, (el) => starts.get(el), d);
-          input.value = fmt(clamp(start + d));
+          input.value = fmt(clamp(start + d)) + unit;
           commit(group);
         };
         const up = () => {
@@ -1127,7 +1130,7 @@ export function createPanel(ctx) {
   ratioBtn.title = 'Constrain proportions';
   ratioBtn.addEventListener('click', () => {
     const el = sel();
-    const b = box(el);
+    const b = sizeBox(el);
     if (state.ratio.has(el)) state.ratio.delete(el);
     else if (b.width && b.height) state.ratio.set(el, b.width / b.height);
     syncRatio();
@@ -1141,7 +1144,38 @@ export function createPanel(ctx) {
     sizeRow.classList.toggle('linked', on);
   };
   fields.push(syncRatio);
+  // A group made by code (an empty box around things placed by position, util.js groupBox): its
+  // size is what it holds, and a new size scales each of those (Figma's group); the box stays as it is.
+  const sizeBox = (el) => {
+    if (!groupBox(el)) return box(el);
+    const r = outline(el);
+    return { left: r.left / view.z, top: r.top / view.z, width: r.width / view.z, height: r.height / view.z };
+  };
+  // Scaling a code group (Figma): each thing it holds grows by kx/ky about the point (ax, ay)
+  // (CSS px, as box() measures), so its size and its spot both scale. Spots move through the
+  // left/top the code already places it with. `start` is groupStart(g), taken before the change.
+  const groupStart = (g) => groupKids(g).map((kid) => { const cs = getComputedStyle(kid); return { kid, b: box(kid), left: num(cs.left), top: num(cs.top) }; });
+  function scaleGroup(kx, ky, ax, ay, start) {
+    const was = busy;
+    busy = true; // the panel shows the group, not each thing as it's written
+    try {
+      for (const { kid, b, left, top } of start) {
+        withEl(kid, () => {
+          if (kx !== 1) { setSize('width', fmt(Math.max(1, b.width * kx))); apply('left', `${fmt(left + (ax - b.left) * (1 - kx))}px`); }
+          if (ky !== 1) { setSize('height', fmt(Math.max(1, b.height * ky))); apply('top', `${fmt(top + (ay - b.top) * (1 - ky))}px`); }
+        }, 'one');
+      }
+    } finally { busy = was; }
+  }
   const writeSize = (axis, t) => {
+    const g = sel();
+    if (groupBox(g) && isNumber(String(t))) {
+      const o = sizeBox(g), now = o[axis];
+      if (!now) return false;
+      const k = Math.max(1, +t) / now;
+      const both = state.ratio.has(g);
+      return scaleGroup(axis === 'width' || both ? k : 1, axis === 'height' || both ? k : 1, o.left, o.top, groupStart(g));
+    }
     if (isPlaced(sel()) && isNumber(String(t))) { // placed freely: through its constraints (Left and right → the right inset moves)
       const ratio = state.ratio.get(sel());
       const v = Math.max(0, +t);
@@ -1157,7 +1191,7 @@ export function createPanel(ctx) {
   const sizeRow = row('two',
     ...['width', 'height'].map((axis) => numField({
       prefix: axis === 'width' ? 'W' : 'H', title: axis === 'width' ? 'Width' : 'Height',
-      read: (el) => fmt(box(el)[axis]),
+      read: (el) => fmt(sizeBox(el)[axis]),
       write: (t) => writeSize(axis, t),
       modes: { options: (el) => [...sizeOptions(el, axis), ...limitItems(el, axis)], read: (el) => sizeMode(el, axis),
         write: (m) => (/^(add|remove)-/.test(m) ? setLimit(axis, m) : setSizing(axis, m)) },
@@ -1230,12 +1264,18 @@ export function createPanel(ctx) {
     rotBtn('flipV', 'Flip vertical', () => flip('v')),
     rotBtn('flipH', 'Flip horizontal', () => flip('h')));
 
+  // A group made by code shows where what it holds starts (Figma); its own box may sit elsewhere.
+  const groupShift = (el) => {
+    if (!groupBox(el)) return { x: 0, y: 0 };
+    const o = outline(el), r = el.getBoundingClientRect();
+    return { x: (o.left - r.left) / view.z, y: (o.top - r.top) / view.z };
+  };
   // X / Y (C4b): where something placed freely sits in its frame (top-level: on the canvas).
   const posRow = row('two',
     ...[['x', 'X'], ['y', 'Y']].map(([k, label]) => numField({
       prefix: label, title: label === 'X' ? 'X position' : 'Y position', min: -99999,
-      read: (el) => fmt(frameBox(el)[k]),
-      write: (t) => (isNumber(t) ? placeBox(sel(), apply, { [k]: +t }) : false),
+      read: (el) => fmt(frameBox(el)[k] + groupShift(el)[k]),
+      write: (t) => (isNumber(t) ? placeBox(sel(), apply, { [k]: +t - groupShift(sel())[k] }) : false),
     })));
 
   // Ignore auto layout (C4c; Figma's absolute position): out of the flow, staying where it is.
@@ -1659,6 +1699,8 @@ export function createPanel(ctx) {
         read: (el, cs) => {
           // As the code writes it: a multiplier (1.35) stays a multiplier; getComputedStyle would give pixels.
           if (cs.lineHeight === 'normal') return 'Auto';
+          const own = el.style.getPropertyValue('line-height').trim();
+          if (/%$/.test(own)) return own.replace(/\s+/g, ''); // typed as a percentage here: shown as one (Figma)
           const v = el.computedStyleMap?.().get('line-height');
           return v?.unit === 'number' ? String(Math.round(v.value * 100) / 100) : fmt(num(cs.lineHeight)); // 1.35, not 1.4
         },
@@ -2863,6 +2905,9 @@ export function createPanel(ctx) {
     sizeModeOf: (el, axis) => sizeMode(el, axis), // for tests
     // Resize handles: set one element's size (CSS px), whatever is selected.
     sizeOf: (el, scope, axis, px) => withEl(el, () => setSize(axis, String(px)), scope),
+    // A code group's handles: what it holds scales about the opposite edge.
+    groupStart,
+    scaleGroup: (el, kx, ky, ax, ay, start) => { withEl(el, () => scaleGroup(kx, ky, ax, ay, start), 'one'); refresh(true); },
     // The rotate zones outside the corners (CSS degrees, clockwise).
     rotationOf: (el) => rotOf(getComputedStyle(el)),
     rotate: (el, scope, cssDeg) => withEl(el, () => setRot(cssDeg), scope),

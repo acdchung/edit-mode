@@ -177,7 +177,7 @@ check('one ⌘Z restores it', (await board()) === start);
 
 await R(() => window.__editMode.select(document.querySelector('.hero-title'))); await wait();
 await p.keyboard.press('Shift+Meta+KeyG'); await wait(200);
-check('on the live page, Ungroup says it works on the canvas', /Ungroup works on the canvas/.test(await sh('(root) => root.textContent')));
+check('on the live page, Ungroup on a code wrapper says only groups made here ungroup', /Only groups made here ungroup/.test(await sh('(root) => root.textContent')));
 check('nothing on the canvas is in the Push list', (await R(() => window.__editMode.changes.list().length)) === 0);
 check('no page errors', errors.length === 0, errors.join(' | '));
 await b.close();

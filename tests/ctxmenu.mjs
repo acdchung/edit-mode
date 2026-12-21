@@ -42,7 +42,7 @@ await p.mouse.click(...(await center('.cta-primary')), { button: 'right' }); awa
 check('right-click opens the menu', await menuOpen());
 check('…on what was selected', /cta-primary/.test(await sel()), await sel());
 const ung = await item('ungroup');
-check('Ungroup on the live page: greyed out, with its reason', ung.off && /live page/.test(ung.why), JSON.stringify(ung));
+check('Ungroup on the live page: greyed out, with its reason', ung.off && /Wrappers from the code/.test(ung.why), JSON.stringify(ung));
 check('Copy, Delete, Group and Hide are there', !(await item('copy')).off && !(await item('del')).off && !(await item('group')).off && (await item('hide')).label === 'Hide');
 if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
 await click('hide');

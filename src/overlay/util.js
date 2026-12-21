@@ -111,6 +111,7 @@ export function colorFromText(text) {
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.hex.slice(i, i + 2), 16));
     return `rgba(${r}, ${g}, ${b}, ${Math.min(100, +pct[2]) / 100})`;
   }
+  if (/^#?[0-9a-f]{1,2}$/i.test(t)) { const d = t.replace('#', ''); t = d.repeat(6 / d.length); } // Figma: A → AAAAAA, AB → ABABAB
   if (/^[0-9a-f]{3}([0-9a-f]{3})?([0-9a-f]{2})?$/i.test(t)) t = '#' + t;
   return CSS.supports('color', t) ? t : null;
 }
@@ -205,6 +206,8 @@ export function groupBox(el) {
   const kids = shownKids(el);
   return kids.length > 0 && kids.every((k) => /^(absolute|fixed)$/.test(getComputedStyle(k).position));
 }
+// What a group holds (what its handles resize).
+export const groupKids = (el) => shownKids(el);
 // Where an element shows on screen: its box, or for a group, the union of what it holds.
 export function outline(el) {
   if (!groupBox(el)) return el.getBoundingClientRect();

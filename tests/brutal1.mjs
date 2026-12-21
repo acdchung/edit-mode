@@ -113,8 +113,8 @@ async function page() {
 // 10. Hidden (deleted) element still shown in the panel?
 { const p = await page();
   await p.tap('main .card:nth-child(1) .badge'); await p.keyboard.press('Backspace');
-  const panelName = await p.S('.ph-name').innerText().catch(() => '(hidden)');
-  check('after delete, panel shows the parent', panelName.includes('card-meta'), panelName);
+  const selected = await p.evaluate(() => !!window.__editMode.state.selected);
+  check('after delete, nothing is selected (Figma)', !selected);
   await p.close(); }
 
 // 11. Double-click on a container with no own text drills in (Figma)
