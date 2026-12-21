@@ -80,7 +80,7 @@ export function createLayers({ state, changes, host, pageRoot, select, selectAll
   try { if (localStorage.getItem(RAW_KEY) === '1') setRaw(true); } catch {}
 
   // ---------- What's a layer ----------
-  const hiddenByUs = (n) => n.style.getPropertyValue('display') === 'none';
+  const hiddenByUs = (n) => changes.hidden(n);
   const isLocked = (n) => { for (let x = n; x && x !== document.body; x = x.parentElement) if (state.locked.has(x)) return true; return false; };
 
   // Children in the Figma view: wrappers you can't see are opened up (util.js › passThrough).

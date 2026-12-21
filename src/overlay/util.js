@@ -146,6 +146,31 @@ export function passThrough(el) {
     near(r.right, Math.max(...rs.map((x) => x.right))) && near(r.bottom, Math.max(...rs.map((x) => x.bottom)));
 }
 
+// A group made by code (Figma's group): a box that paints and clips nothing, with
+// everything inside it placed freely (absolute or fixed). Its own box means nothing
+// on screen (a table-sized seat wrapper, an animation layer), so its frame is what
+// it holds (`outline`), and a click on its empty area goes to what's under it.
+export function groupBox(el) {
+  if (layerView.raw || !(el instanceof HTMLElement) || el === document.body || !el.parentElement) return false;
+  if (el.dataset.emKind || el.hasAttribute(CANVAS_ATTR) || NOT_PASS.test(el.tagName)) return false; // frames you drew, and controls, are real
+  const cs = getComputedStyle(el);
+  if (cs.display === 'contents' || cs.overflow !== 'visible' || !transparent(cs.backgroundColor) || cs.backgroundImage !== 'none' ||
+      cs.boxShadow !== 'none' || cs.outlineStyle !== 'none' || cs.filter !== 'none' || cs.backdropFilter !== 'none' ||
+      ['Top', 'Right', 'Bottom', 'Left'].some((s) => parseFloat(cs[`border${s}Width`]))) return false;
+  if ([...el.childNodes].some((c) => c.nodeType === 3 && c.nodeValue.trim())) return false; // holds text
+  const kids = shownKids(el);
+  return kids.length > 0 && kids.every((k) => /^(absolute|fixed)$/.test(getComputedStyle(k).position));
+}
+// Where an element shows on screen: its box, or for a group, the union of what it holds.
+export function outline(el) {
+  if (!groupBox(el)) return el.getBoundingClientRect();
+  const rs = shownKids(el).map(outline).filter((r) => r.width || r.height);
+  if (!rs.length) return el.getBoundingClientRect();
+  const left = Math.min(...rs.map((r) => r.left)), top = Math.min(...rs.map((r) => r.top));
+  const right = Math.max(...rs.map((r) => r.right)), bottom = Math.max(...rs.map((r) => r.bottom));
+  return { left, top, right, bottom, width: right - left, height: bottom - top, x: left, y: top };
+}
+
 // The frame an element sits in, in the Figma view (never above `root`).
 export function visualParent(el, root) {
   let p = el.parentElement;

@@ -475,6 +475,9 @@ export function createChanges(onChange, { getSelection = () => [], setSelection 
     onChange();
   }
   const has = (el, scope, prop) => entries.has(`${targets(el, scope).key}|${prop}`);
+  // Hidden with the eye here, not by the app: React's <Activity> (Next.js keeps the pages you
+  // left that way) hides with the same inline `display: none !important`.
+  const hidden = (el) => el.style.getPropertyValue('display') === 'none' && (has(el, 'one', 'display') || has(el, 'all', 'display'));
 
   function remove(el, scope) {
     const t = targets(el, scope);
@@ -687,7 +690,7 @@ export function createChanges(onChange, { getSelection = () => [], setSelection 
 
   return {
     insert, group: groupEls,
-    set, move, revert, has, remove, beginText, endText, textToRich, undo, redo, discardAll, batch, reapply,
+    set, move, revert, has, hidden, remove, beginText, endText, textToRich, undo, redo, discardAll, batch, reapply,
     get count() { return list().length; },
     list,
   };

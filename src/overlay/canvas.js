@@ -40,6 +40,14 @@ export function createCanvas({ onChange = () => {}, area = () => ({ left: 0, rig
     el.style.setProperty(prop, value, 'important');
   }
 
+  // The inline styles canvas.js put on `el` (the body), with what was there before:
+  // a copy of the body mustn't take the board's zoom, shadow or padding with it.
+  const ownStyles = (el) => {
+    if (!saved) return [];
+    const out = saved.styles.filter(([e]) => e === el).map(([, p, v, pr]) => [p, v, pr]);
+    if (el === body() && !out.some(([p]) => p === 'transform')) out.push(['transform', '', '']); // setTransform, not saved
+    return out;
+  };
   const setTransform = (b) => b.style.setProperty('transform', `translate(${tx}px, ${ty}px) scale(${view.z})`, 'important');
   const union = (a, b) => {
     if (!b) return a;
@@ -197,7 +205,7 @@ export function createCanvas({ onChange = () => {}, area = () => ({ left: 0, rig
   }
 
   return {
-    enter, exit, zoomAt, step, panBy, fit, toSelection, reset,
+    enter, exit, zoomAt, step, panBy, fit, toSelection, reset, ownStyles,
     background, setBackground, defaultBackground: CANVAS,
   };
 }

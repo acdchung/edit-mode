@@ -135,10 +135,18 @@ export function createDesign() {
 // rendered from that line), so Push can compare it with its original (B3)
 // and "All like this" never mixes copies with the page. Ids move to
 // data-em-id (no duplicate ids in the document).
-export function cloneToCanvas(orig, { ATTR, sameSource }) {
+// `skip(original)` leaves a node (and what's inside it) out of the copy.
+export function cloneToCanvas(orig, { ATTR, sameSource, skip = () => false }) {
   const copy = orig.cloneNode(true);
-  const from = [orig, ...orig.querySelectorAll('*')];
-  const to = [copy, ...copy.querySelectorAll('*')];
+  let from = [orig, ...orig.querySelectorAll('*')];
+  let to = [copy, ...copy.querySelectorAll('*')];
+  const out = new Set();
+  from.forEach((o, i) => {
+    if (!i || !(out.has(o.parentElement) || skip(o))) return;
+    if (!out.has(o.parentElement)) to[i].remove();
+    out.add(o);
+  });
+  if (out.size) { const keep = from.map((o) => !out.has(o)); from = from.filter((_, i) => keep[i]); to = to.filter((_, i) => keep[i]); }
   to.forEach((n, i) => {
     const o = from[i];
     const src = o.getAttribute?.(ATTR);

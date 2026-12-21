@@ -3,7 +3,7 @@
 // and its CSS can't touch the app.
 
 import { STYLES } from './styles.js';
-import { ATTR, CANVAS_ATTR, NOT_LAYER, box, canvasArea, describe, family, friendlyName, num, onCanvas, parseColor, passThrough, resolveColor, placedDesigns, placedOf, PLACED_ATTR, sameSource, view, visualKids, visualParent } from './util.js';
+import { ATTR, CANVAS_ATTR, NOT_LAYER, box, groupBox, outline, canvasArea, describe, family, friendlyName, num, onCanvas, parseColor, passThrough, resolveColor, placedDesigns, placedOf, PLACED_ATTR, sameSource, view, visualKids, visualParent } from './util.js';
 import { createCanvas } from './canvas.js';
 import { createChanges, editsRich, isRich, isText } from './changes.js';
 const editable = (el) => isText(el) || isRich(el); // a text layer: plain, or with styled words inside (10a)
@@ -75,6 +75,7 @@ function init() {
           <button class="zoom-btn" title="Zoom" aria-label="Zoom" aria-haspopup="menu">100%</button>
         </div>
         <div class="zmenu glassy" role="menu" hidden></div>
+        <div class="zmenu cmenu glassy" role="menu" hidden></div>
         <div class="pill glassy">
           <button class="toggle" aria-pressed="false" title="Edit mode (⌥E)">
             <span class="switch"><i></i></span><span>Edit</span><kbd>${GLYPH.option}E</kbd>
@@ -285,6 +286,75 @@ function init() {
     if (!zmenu.hidden && !e.composedPath().includes(host)) closeZoomMenu();
   }, true);
 
+  // ---------- Right-click menu (Figma's): the actions the shortcuts already do ----------
+  // Right-click (or ⌃-click) a layer: it's selected (at the current level, like a click) unless
+  // it's already in the selection, and the menu opens at the pointer. What can't apply is greyed
+  // out with its reason (DESIGN.md: no help text in the panel; the reason shows where you try it).
+  const cmenu = $('.cmenu');
+  ui.append(cmenu);
+  let menuActs = {};
+  function menuItems() {
+    const els = selection();
+    const none = !els.length && 'Select a layer first';
+    const flex = els.length > 0 && els.every((k) => /flex/.test(getComputedStyle(k).display));
+    const hidden = els.length > 0 && els.every((k) => changes.hidden(k));
+    const locked = els.length > 0 && els.every((k) => layers.isLocked(k));
+    const C = GLYPH.command, S = GLYPH.shift, O = GLYPH.option;
+    return [
+      ['copy', 'Copy', `${C}C`, none, copySelection],
+      ['paste', 'Paste', `${C}V`, !clipboard.length && 'Nothing copied yet', pasteClipboard],
+      ['dup', 'Duplicate', `${C}D`, none, duplicateSelection],
+      ['del', 'Delete', GLYPH.backspace, none, deleteSelection],
+      '-',
+      ['front', 'Bring to front', `${O}${C}]`, none, () => reorderSelection('front')],
+      ['fwd', 'Bring forward', `${C}]`, none, () => reorderSelection('forward')],
+      ['bwd', 'Send backward', `${C}[`, none, () => reorderSelection('backward')],
+      ['back', 'Send to back', `${O}${C}[`, none, () => reorderSelection('back')],
+      '-',
+      ['group', 'Group selection', `${C}G`, none, groupSelection],
+      ['ungroup', 'Ungroup', `${S}${C}G`, none || (!els.every(onCanvas) && 'On the live page, structure stays as the code has it')
+        || (!els.some((k) => k.children.length) && 'Nothing inside to ungroup'), ungroupSelection],
+      flex ? ['unal', 'Remove auto layout', `${O}${S}A`, none, removeAutoLayout] : ['al', 'Add auto layout', `${S}A`, none, autoLayoutSelection],
+      '-',
+      ['hide', hidden ? 'Show' : 'Hide', `${S}${C}H`, none, () => layers.toggleHiddenAll(els)],
+      ['lock', locked ? 'Unlock' : 'Lock', `${S}${C}L`, none, () => layers.toggleLockAll(els)],
+      '-',
+      ['cprops', 'Copy properties', `${O}${C}C`, none, () => { state.styleClip = panel.copyStyle(); }],
+      ['pprops', 'Paste properties', `${O}${C}V`, none || (!state.styleClip && 'Copy properties first'), () => panel.pasteStyle(state.styleClip)],
+    ];
+  }
+  function openMenu(x, y) {
+    const items = menuItems();
+    menuActs = Object.fromEntries(items.filter((it) => it !== '-').map(([id, , , , fn]) => [id, fn]));
+    cmenu.innerHTML = items.map((it) => (it === '-' ? '<hr>' : `<button role="menuitem" data-c="${it[0]}"${it[3] ? ' disabled' : ''}><span class="cl"><span>${it[1]}</span>${it[3] ? `<span class="pop-why">${it[3]}</span>` : ''}</span><kbd>${it[2]}</kbd></button>`)).join('');
+    cmenu.hidden = false;
+    // At the pointer, inside the window: flipped up or left where it would run off, growing from that corner.
+    const w = cmenu.offsetWidth, h = cmenu.offsetHeight;
+    const up = y + h > innerHeight - 8 && y - h > 8, left = x + w > innerWidth - 8;
+    cmenu.style.left = `${left ? x - w : x}px`;
+    cmenu.style.top = `${up ? y - h : Math.max(8, Math.min(y, innerHeight - h - 8))}px`;
+    cmenu.style.transformOrigin = `${up ? 'bottom' : 'top'} ${left ? 'right' : 'left'}`;
+  }
+  const closeMenu = () => { cmenu.hidden = true; };
+  cmenu.addEventListener('click', (e) => {
+    const b = e.composedPath().find((n) => n.dataset?.c);
+    if (!b || b.disabled) return;
+    closeMenu();
+    menuActs[b.dataset.c]?.();
+  });
+  cmenu.addEventListener('contextmenu', (e) => e.preventDefault());
+  glass.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (state.phase !== 'idle' || state.editing || spaceDown) return;
+    const t = hit(e.clientX, e.clientY, e.metaKey);
+    if (!t) select(null);
+    else if (!selection().includes(t)) select(t);
+    openMenu(e.clientX, e.clientY);
+  });
+  shadow.addEventListener('pointerdown', (e) => { if (!cmenu.hidden && !e.composedPath().includes(cmenu)) closeMenu(); });
+  window.addEventListener('pointerdown', (e) => { if (!cmenu.hidden && !e.composedPath().includes(host)) closeMenu(); }, true);
+  window.addEventListener('wheel', () => { if (!cmenu.hidden) closeMenu(); }, { capture: true, passive: true });
+
   function toggleLayers() {
     const next = !layers.open;
     try { localStorage.setItem(LAYERS_KEY, next ? '1' : '0'); } catch {}
@@ -357,6 +427,7 @@ function init() {
       closeZoomMenu();
       canvas.exit();
       calmPage(false);
+      closeMenu();
       select(null);
       state.hovered = null;
       clearInterval(pingTimer);
@@ -1139,6 +1210,7 @@ function init() {
       if (el === host) continue;
       let p = pickable(el);
       while (p && passThrough(p) && p !== pageRoot()) p = p.parentElement;
+      if (p && groupBox(p)) continue; // a group's empty area: what's under it (over its contents, they come first)
       if (!p || !layers.isLocked(p)) return p;
     }
     return null;
@@ -1153,7 +1225,7 @@ function init() {
   // through wrappers with a single visible child (body > #root > main.page),
   // and the children of what's left are the top-level layers.
   const layerKids = (n) => [...n.children].filter((k) => k !== host && !NOT_LAYER.test(k.tagName) && !k.hasAttribute(CANVAS_ATTR) &&
-    (k.getClientRects().length || k.style.getPropertyValue('display') === 'none')); // hidden with the eye: still a layer
+    (k.getClientRects().length || changes.hidden(k))); // hidden with the eye: still a layer (hidden by the app: not)
   function pageRoot() {
     let n = document.body;
     for (let kids = layerKids(n); kids.length === 1 && !LEAF.test(kids[0].tagName); kids = layerKids(n)) n = kids[0];
@@ -1276,6 +1348,7 @@ function init() {
 
   glass.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || state.phase !== 'idle') return;
+    if (e.ctrlKey && !e.metaKey && /Mac/.test(navigator.platform)) return; // ⌃-click is a right-click on a Mac: the menu
     e.preventDefault();
     glass.setPointerCapture(e.pointerId);
     if (state.tool === 'text') {
@@ -2113,7 +2186,20 @@ function init() {
     f.dataset.emName = 'Page copy';
     f.dataset.emCopy = 'page'; // a copy of the page, not a new design (compare.js)
     f.style.cssText = `position: absolute; overflow: hidden; left: ${area.children.length ? right : 0}px; top: 0px; width: ${pageWidth()}px; background-color: ${getComputedStyle(document.body).backgroundColor === 'rgba(0, 0, 0, 0)' ? '#FFFFFF' : getComputedStyle(document.body).backgroundColor};`;
-    const made = cloneToCanvas(root, { ATTR, sameSource });
+    // Left out: Edit Mode itself, the canvas, scripts, and pages the app keeps hidden
+    // (Next.js keeps the pages you left, hidden by React's <Activity>). The page root is
+    // <body> when it has several top-level layers.
+    const skip = (o) => o === host || o.hasAttribute(CANVAS_ATTR) || /^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT|LINK|META|NEXT-ROUTE-ANNOUNCER|NEXTJS-PORTAL)$/.test(o.tagName) ||
+      (o.style.getPropertyValue('display') === 'none' && !changes.hidden(o));
+    const made = cloneToCanvas(root, { ATTR, sameSource, skip });
+    // What the board put on the body (zoom, shadow, padding for its margin) isn't the page's look.
+    const seen = new Set();
+    for (const [p, v, pr] of canvas.ownStyles(root)) {
+      if (seen.has(p)) continue; // the first entry holds what was there before
+      seen.add(p);
+      if (v) made.copy.style.setProperty(p, v, pr); else made.copy.style.removeProperty(p);
+      for (const q of Object.keys(made.looks[0])) if (q === p || q.startsWith(`${p}-`)) delete made.looks[0][q];
+    }
     f.append(made.copy);
     changes.batch(`duplicate:${Date.now()}`, () => {
       changes.insert(f, area, area.children.length, { what: 'copy', styles: {}, text: '', copyOf: { element: 'page' } });
@@ -2961,6 +3047,7 @@ function init() {
     if (e.key === 'Escape') {
       stop();
       if (!zmenu.hidden) closeZoomMenu();
+      else if (!cmenu.hidden) closeMenu();
       else if (state.tool !== 'select') setTool('select');
       else if (panel.menuOpen()) panel.closeMenu();
       else if (slot.querySelector('.dialog')) closeDialog(); // notices don't swallow Esc
@@ -3114,7 +3201,7 @@ function init() {
   // turned with it about the same point; its size label (if any) stays level, centred just
   // below the tilted footprint. Returns the screen footprint.
   function placeOn(f, el) {
-    const r = el.getBoundingClientRect();
+    const r = outline(el); // a group: around what it holds
     const deg = tiltOf(el);
     const label = f.querySelector(':scope > .size');
     if (!deg) {
@@ -3144,7 +3231,7 @@ function init() {
     return [Number.isFinite(w) ? w + side('left', 'right') : el.offsetWidth, Number.isFinite(h) ? h + side('top', 'bottom') : el.offsetHeight];
   }
   // Its size label: the layer's own size (not the tilted footprint).
-  const sizeText = (el) => { if (!tiltOf(el)) { const r = el.getBoundingClientRect(); return `${fmtSize(r.width / view.z)} × ${fmtSize(r.height / view.z)}`; } const [w, h] = ownSize(el); return `${fmtSize(w)} × ${fmtSize(h)}`; };
+  const sizeText = (el) => { if (!tiltOf(el)) { const r = outline(el); return `${fmtSize(r.width / view.z)} × ${fmtSize(r.height / view.z)}`; } const [w, h] = ownSize(el); return `${fmtSize(w)} × ${fmtSize(h)}`; };
 
   // Reuse divs in a layer so redrawing every frame stays cheap.
   function drawBoxes(layer, rects, cls) {
@@ -3161,7 +3248,7 @@ function init() {
 
   // Screen rect around several elements.
   function unionRect(els) {
-    const rs = els.map((k) => k.getBoundingClientRect());
+    const rs = els.map(outline);
     const left = Math.min(...rs.map((r) => r.left));
     const top = Math.min(...rs.map((r) => r.top));
     const right = Math.max(...rs.map((r) => r.right));
@@ -3246,7 +3333,7 @@ function init() {
       if (other && sel.contains(other)) other = levelUp(sel);
       if (other) {
         const a = selRect; // the frame around the whole selection
-        const b = other.getBoundingClientRect();
+        const b = outline(other);
         const mx = (a.left + a.right) / 2;
         const my = (a.top + a.bottom) / 2;
         const v = (x, y1, y2) => y2 - y1 > 0.5 && lines.push({ left: x, top: y1, width: 1, height: y2 - y1, d: y2 - y1 });

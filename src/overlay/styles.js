@@ -441,6 +441,13 @@ input::selection { background: rgba(13,153,255,.4); }
 .zmenu button:hover:not(:disabled) { background: var(--accent); }
 .zmenu button:hover:not(:disabled) kbd { color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
 .zmenu button:disabled { color: var(--dim); }
+/* The right-click menu: the zoom menu's rows, plus a reason under what can't apply. */
+.cmenu { min-width: 220px; max-width: 280px; }
+.cmenu button { height: auto; min-height: 28px; padding: 6px 8px; align-items: flex-start; line-height: 16px; }
+.cmenu .cl { display: flex; flex-direction: column; min-width: 0; }
+.cmenu .pop-why { margin-top: 1px; }
+.cmenu kbd { flex: none; }
+.cmenu hr { border: 0; height: 1px; margin: 4px 4px; background: var(--hair); }
 .glass.grab { cursor: grab; }
 .glass.panning { cursor: grabbing; }
 .tools button:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 1px; }
