@@ -31,7 +31,7 @@ check('Page holds Nav, Hero and Logos as siblings', top.join() === 'Nav,Hero,Log
   await p.keyboard.down('Alt'); await p.mouse.click(...c); await p.keyboard.up('Alt'); await wait(); // closes
   await p.keyboard.down('Alt'); await p.mouse.click(...c); await p.keyboard.up('Alt'); await wait(); } // opens all
 check('no row for the invisible <main> wrapper', !(await hasRow('main')) && (await hasRow('.shot')));
-check('hero-visual stays: it sets the 500px height the shot fills', await hasRow('.hero-visual'));
+check('hero-visual is skipped: the shot fills it exactly (one shape, one layer; 2026-12-20)', !(await hasRow('.hero-visual')));
 check('real frames keep their rows (containers, the payslip name group)', (await hasRow('.nav-inner')) && (await hasRow('.payslip-who > div')));
 const names = (await rows()).map((r) => r.name);
 check('friendly names ("Nav links", "Hero copy", "Container")', ['Nav links', 'Hero copy', 'Container'].every((n) => names.includes(n)), names.slice(0, 12).join(' | '));
@@ -55,13 +55,17 @@ await p.keyboard.press('Meta+a'); await wait();
 check('⌘A selects Nav, Hero and Logos', (await multi()) === 'nav,hero,logos', await multi());
 await esc();
 
-// Drill into the hero shot: hero → container → shot (hero-visual skipped).
+// Drill into the hero shot: hero → container → shot (main and hero-visual skipped).
 await p.mouse.click(hero.x + hero.w / 2, hero.y + 4); await wait();
 const shot = await rect('.shot-window');
 await p.mouse.dblclick(shot.x + 30, shot.y + shot.h / 2); await wait();
 check('double-click into Hero picks its container', (await sel()) === 'container', String(await sel()));
 await p.mouse.dblclick(shot.x + 30, shot.y + shot.h / 2); await wait();
-check('double-click again picks hero-visual', (await sel()) === 'hero-visual', String(await sel()));
+check('double-click again picks the shot', (await sel()) === 'shot', String(await sel()));
+await R(() => window.__editMode.panel.sizeOf(window.__editMode.state.selected, 'one', 'height', 520)); await wait();
+check('…its height goes on hero-visual, which sets it (the shot still fills it)',
+  await R(() => document.querySelector('.hero-visual').offsetHeight === 520 && document.querySelector('.shot').offsetHeight === 520 && !document.querySelector('.shot').style.height));
+await p.keyboard.press('Meta+z'); await wait();
 await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await wait();
 check('Esc twice: back to Hero', (await sel()) === 'hero', String(await sel()));
 await p.keyboard.press('Escape'); await wait();

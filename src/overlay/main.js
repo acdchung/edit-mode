@@ -77,7 +77,7 @@ function init() {
         <div class="zmenu glassy" role="menu" hidden></div>
         <div class="zmenu cmenu glassy" role="menu" hidden></div>
         <div class="pill glassy">
-          <button class="toggle" aria-pressed="false" title="Edit mode (⌥E)">
+          <button class="toggle" aria-pressed="false" aria-label="Edit mode">
             <span class="switch"><i></i></span><span>Edit</span><kbd>${GLYPH.option}E</kbd>
           </button>
           <span class="pill-end"></span>

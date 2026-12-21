@@ -105,7 +105,7 @@ kbd .i { width: 11px; height: 11px; flex: none; }
         display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
 .pill { display: flex; align-items: center; height: 38px; padding: 0 4px; gap: 2px; border-radius: 12px;
         pointer-events: auto; user-select: none; }
-.toggle { all: unset; display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 10px 0 9px;
+.toggle { all: unset; display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 10px;
           border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 500; color: var(--muted); }
 .toggle:hover { background: var(--field); color: var(--text); }
 .toggle[aria-pressed="true"] { color: var(--text); }
@@ -118,6 +118,7 @@ kbd .i { width: 11px; height: 11px; flex: none; }
 [aria-pressed="true"] .switch i { transform: translateX(10px); background: #fff; }
 .toggle kbd { margin-left: 1px; }
 .pill-end { display: flex; align-items: center; }
+.pill-end:empty { display: none; } /* off: no stray gap after the switch, so both ends match */
 .sep { width: 1px; height: 16px; background: var(--hair-strong); margin: 0 4px; }
 .act { all: unset; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border-radius: 8px;
        cursor: pointer; font-size: 12px; font-weight: 500; color: var(--text); }
@@ -231,6 +232,12 @@ kbd .i { width: 11px; height: 11px; flex: none; }
 .lbtn { all: unset; flex: none; display: none; place-items: center; width: 22px; height: 22px; border-radius: 5px; color: var(--dim); cursor: pointer; }
 .lbtn .i { width: 12px; height: 12px; }
 .lrow .lbtn.dup { display: grid; margin-left: auto; }
+.lfx { all: unset; flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; color: var(--muted); cursor: pointer; }
+.lfx .i { width: 11px; height: 11px; }
+.lfx.inside { opacity: .45; }
+.lfx:hover { opacity: 1; color: var(--text); background: var(--field-hover); }
+.lfx:active { transform: scale(.95); }
+.lfx:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 1px; }
 .align-row { display: flex; gap: 8px; padding: 12px; } /* even top and bottom: no rows below it adding space */
 .align-row .align-seg { flex: 1; min-width: 0; }
 .align-row .align-seg button { padding: 0; min-width: 0; color: var(--muted); }

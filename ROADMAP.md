@@ -14,6 +14,16 @@ Figma is the reference for every behavior. Where a live web page can't work like
 
 **Items 1–10 are done (2026-11-24). What to do next is the user's call: see "Choose next" further down.** The sections below are the history of how each part was planned and built.
 
+### Polish audit (agreed with the user 2026-12-20; next, in a new chat)
+The user, after a pill with 14 vs 17px at its ends: "this is terrible. we need to be so much better and cleaner all around". The pill is fixed and measured (`tests/pillinset.mjs`); now the same for the whole UI:
+1. **A measuring test** (`tests/polish.mjs`, sample copy 5390): walk every control in every state (pill off/on/pushing; toolbar; panel sections with a frame, text, an image, several selected, nothing selected; Layers rows incl. hover, selected, marks; every menu and popover; the Push dialog; the right-click menu; toasts) and flag: unequal space at the two ends of a control or row (ink to edge, like pillinset), content off-centre vertically, icons not on the same baseline/size in a row, text cut off, things that overlap, spacing that isn't on DESIGN.md's scale, redundant tooltips/labels. Report as a list, file + selector + numbers.
+2. **2× screenshots of each surface**, read back against DESIGN.md (the polish-check skill can help).
+3. **Fix everything on the list in one pass**, rerun the test until it's clean, and keep it as a suite so it can't drift back.
+4. Ask before committing and pushing (public repo).
+
+### Simpler layers: step 3 not started
+Steps 1–2 done 2026-12-20 (skip boxes that draw nothing around one thing at their corner; effect marks in Layers; `tests/layerview.mjs`, `tests/layeraudit.mjs`). Step 3, proposed, not agreed in detail: **Remove wrapper** on the page (⇧⌘G and the right-click menu on page elements, not only the canvas): Push removes the wrapper from the code and moves what it did (size, position) onto the child. Plan it with the user first: it rewrites the app's structure.
+
 ### Update (agreed with the user, 2026-11-20, later the same day): the canvas is the main workspace
 The user's insight: working in two spaces by kind of edit is annoying and unintuitive; they'd duplicate the page onto the canvas and do everything there. Because copies remember their source, a tweak on the canvas copy pushes as exactly as a live edit, so nothing is lost in accuracy for tweaks; what the canvas can't show is the *real* page (hover, other screen sizes, live data), which Preview in page and Push cover. So: **the canvas is where you work; the live page is where you check** (quick live tweaks stay, but nothing new is planned there). Freely placed things push as absolute positioning with constraints (Figma's), not "fitted into a layout". The steps below are updated to match (C3, C4, B3).
 

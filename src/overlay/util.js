@@ -124,40 +124,62 @@ export function resolveColor(value) {
 
 
 // ---------- The Figma view (roadmap Phase A1) ----------
-// A pass-through layer is a wrapper you can't see and that adds no layout
-// you'd notice: a plain wrapper around one thing, `display: contents`, or
-// `<main>` (the page's content area).
-// Layers and the canvas skip it, so its children show as children of the
-// frame around it, the way you'd draw the page in Figma. The code is never
-// changed for this; "Show all layers" (layerView.raw) shows the code's tree.
+// A pass-through layer is a wrapper you can't see and that adds nothing you'd notice:
+// `display: contents`, `<main>` (the page's content area), or a box that paints nothing,
+// has no effect, and holds one thing that starts at its top-left corner, whatever its display
+// or position (a positioned or flex wrapper around a card that fills it: one shape, one layer;
+// a row around one name, with empty room after it).
+// Layers and the canvas skip it, so its children show as children of the frame around it,
+// the way you'd draw the page in Figma. The code is never changed for this; "Show all
+// layers" (layerView.raw) shows the code's tree. Anything with a look or an effect
+// (`effectsOf`) is always a layer, so nothing you might want to change hides in a skipped one.
 export const layerView = { raw: false };
 
 const NOT_PASS = /^(A|BUTTON|LABEL|FORM|FIELDSET|DETAILS|SUMMARY|UL|OL|LI|TABLE|svg)$/i;
 const transparent = (c) => c === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(c);
 const shownKids = (n) => [...n.children].filter((k) => !NOT_LAYER.test(k.tagName) && k.tagName !== 'EDIT-MODE-ROOT' && k.getClientRects().length);
+const ownText = (el) => [...el.childNodes].some((c) => c.nodeType === 3 && c.nodeValue.trim());
+const SIDES4 = ['Top', 'Right', 'Bottom', 'Left'];
+
+// What makes a layer show on screen beyond its children: a fill, a stroke, or an effect
+// (`effectsOf`, which Layers marks). A layer with any of these, or that clips, is never skipped.
+export function paints(cs) {
+  return !transparent(cs.backgroundColor) || cs.backgroundImage !== 'none' || SIDES4.some((s) => parseFloat(cs[`border${s}Width`]));
+}
+// A transform that only moves (Tailwind's -translate-1/2 centering) places a layer; it isn't an effect.
+const moveOnly = (t) => t === 'none' || /^matrix\(1, 0, 0, 1, [^,]+, [^,]+\)$/.test(t);
+export function effectsOf(cs) {
+  const out = [];
+  if (cs.opacity !== '1') out.push(`Opacity ${Math.round(cs.opacity * 100)}%`);
+  if (cs.boxShadow !== 'none') out.push('Shadow');
+  if (cs.filter !== 'none') out.push(/^blur\([^)]*\)$/.test(cs.filter) ? 'Blur' : 'Filter');
+  if (cs.backdropFilter !== 'none') out.push('Background blur');
+  if (cs.mixBlendMode !== 'normal') out.push('Blend');
+  if (cs.clipPath !== 'none' || cs.maskImage !== 'none') out.push('Mask');
+  if (!moveOnly(cs.transform) || cs.rotate !== 'none' || cs.scale !== 'none') out.push('Transform');
+  return out;
+}
 
 export function passThrough(el) {
   if (layerView.raw || !(el instanceof HTMLElement) || !el.parentElement || el === document.body) return false;
-  if (el.dataset.emNew || el.dataset.emCopyOf || NOT_PASS.test(el.tagName)) return false; // things you made, and controls, are real
+  if (el.dataset.emNew || el.dataset.emCopyOf || el.dataset.emKind || NOT_PASS.test(el.tagName)) return false; // things you made, and controls, are real
   const cs = getComputedStyle(el);
   if (cs.display === 'contents') return true;
-  if (!/^(block|flow-root)$/.test(cs.display) || cs.position !== 'static') return false;
-  if ([...el.childNodes].some((c) => c.nodeType === 3 && c.nodeValue.trim())) return false; // holds text
+  if (!/^(block|flow-root|flex|grid|inline-block|inline-flex|inline-grid)$/.test(cs.display) || ownText(el)) return false;
   const kids = shownKids(el);
   if (!kids.length) return false;
   // A wrapper around several things groups them (a Figma group: moving it moves them all), so it's
   // real. The exception is <main>, the page's content area, which in Figma is just the page.
-  if (kids.length > 1 && el.tagName !== 'MAIN') return false;
-  const side = (s) => parseFloat(cs[`border${s}Width`]) || parseFloat(cs[`padding${s}`]);
-  if (!transparent(cs.backgroundColor) || cs.backgroundImage !== 'none' || ['Top', 'Right', 'Bottom', 'Left'].some(side)) return false;
-  if (cs.boxShadow !== 'none' || cs.outlineStyle !== 'none' || cs.overflow !== 'visible' || cs.opacity !== '1' ||
-      cs.transform !== 'none' || cs.filter !== 'none' || cs.backdropFilter !== 'none') return false;
-  // Exactly as big as what's inside: it adds no size of its own.
+  if (kids.length > 1 && (el.tagName !== 'MAIN' || cs.display !== 'block')) return false;
+  if (paints(cs) || effectsOf(cs).length || cs.overflow !== 'visible' || (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth)) ||
+      SIDES4.some((s) => parseFloat(cs[`padding${s}`]))) return false;
+  // What's inside starts at its top-left corner: any room left over is empty (a row as wide as
+  // its column around one name), so it places nothing. Centred or pushed to the end, it's a frame.
   const r = el.getBoundingClientRect();
   const rs = kids.map((k) => k.getBoundingClientRect());
   const near = (a, b) => Math.abs(a - b) < 1.5;
   return near(r.left, Math.min(...rs.map((x) => x.left))) && near(r.top, Math.min(...rs.map((x) => x.top))) &&
-    near(r.right, Math.max(...rs.map((x) => x.right))) && near(r.bottom, Math.max(...rs.map((x) => x.bottom)));
+    Math.max(...rs.map((x) => x.right)) < r.right + 1.5 && Math.max(...rs.map((x) => x.bottom)) < r.bottom + 1.5;
 }
 
 // A group made by code (Figma's group): a box that paints and clips nothing, with

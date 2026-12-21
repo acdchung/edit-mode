@@ -5,7 +5,7 @@
 // Order is DOM order, top to bottom, which matches how a page reads
 // (Figma lists the topmost layer first; on a web page that's usually last).
 
-import { NOT_LAYER, canvasArea, describe, friendlyName, layerView, onCanvas, visualKids, visualParent } from './util.js';
+import { NOT_LAYER, canvasArea, describe, effectsOf, friendlyName, layerView, onCanvas, visualKids, visualParent } from './util.js';
 import { isRich, isText, textOf } from './changes.js';
 import { ICON } from './icons.js';
 
@@ -126,6 +126,30 @@ export function createLayers({ state, changes, host, pageRoot, select, selectAll
     return n.children.length ? ICON.frame : ICON.rect;
   }
 
+  // Effects (util.js effectsOf: opacity, shadow, blur, blend, mask, rotate or scale) are easy to
+  // lose in a deep tree, so their rows carry a mark. A closed row with effects somewhere inside gets
+  // a faint one; clicking it selects those layers one after another.
+  const fxOf = (n) => (n === canvasArea() ? [] : effectsOf(getComputedStyle(n)));
+  const fxInside = (n) => [...n.querySelectorAll('*')].filter((d) => d !== host && !NOT_LAYER.test(d.tagName) &&
+    !(d.closest('svg') && d.closest('svg') !== d) && onCanvas(d) === (n === canvasArea() || onCanvas(n)) &&
+    d.getClientRects().length && fxOf(d).length);
+  const fxTurn = new WeakMap();
+  function fxMark(n, fx, inside) {
+    const list = fx.length ? [n, ...inside] : inside;
+    if (!list.length) return null;
+    const mark = h('button', 'lfx' + (fx.length ? '' : ' inside'), ICON.effects);
+    mark.title = fx.length ? fx.join(', ') : `Effects on ${inside.length} ${inside.length === 1 ? 'layer' : 'layers'} inside`;
+    mark.setAttribute('aria-label', fx.length ? `Effects: ${fx.join(', ')}` : mark.title);
+    mark.addEventListener('pointerdown', (e) => e.stopPropagation());
+    mark.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const i = fxTurn.get(n) ?? 0;
+      fxTurn.set(n, i + 1);
+      select(list[i % list.length]);
+    });
+    return mark;
+  }
+
   // ---------- Build ----------
   function build() {
     dirty = false;
@@ -182,10 +206,12 @@ export function createLayers({ state, changes, host, pageRoot, select, selectAll
       dup.addEventListener('click', (e) => { e.stopPropagation(); duplicatePage(); });
       row.append(caret, icon, name, dup);
     }
-    else row.append(caret, icon, name, lock, eye);
+    const fx = fxOf(n);
+    const fxBtn = n === canvasArea() ? null : fxMark(n, fx, kids.length && !open ? fxInside(n) : []);
+    if (n !== canvasArea()) row.append(caret, icon, name, ...(fxBtn ? [fxBtn] : []), lock, eye);
     if (kids.length) row.setAttribute('aria-expanded', String(!!open));
     body.append(row);
-    const entry = { el: n, row, depth, hidden: hiddenByUs(n), icon: iconHtml };
+    const entry = { el: n, row, depth, hidden: hiddenByUs(n), icon: iconHtml, fx: fx.join() };
     rows.push(entry);
     rowOf.set(n, entry);
 
@@ -263,7 +289,7 @@ export function createLayers({ state, changes, host, pageRoot, select, selectAll
     dirty = list.some((m) => {
       if (m.attributeName !== 'style') return true;
       const r = rowOf.get(m.target);
-      return !!r && rows.includes(r) && (hiddenByUs(m.target) !== r.hidden || iconOf(m.target) !== r.icon);
+      return !!r && rows.includes(r) && (hiddenByUs(m.target) !== r.hidden || iconOf(m.target) !== r.icon || fxOf(m.target).join() !== r.fx);
     });
   });
   const watch = (on) => {

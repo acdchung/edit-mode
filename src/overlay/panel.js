@@ -6,7 +6,7 @@
 // `changes.set(...)`, which previews the edit as an inline style.
 
 import {
-  ATTR, NOT_LAYER, box, colorFromText, describe, family, fmt, isNumber, negGap, num, onCanvas, parseColor, parseSrc, placedOf, resolveColor, sameSource,
+  ATTR, NOT_LAYER, box, colorFromText, describe, family, fmt, isNumber, negGap, num, onCanvas, parseColor, parseSrc, passThrough, placedOf, resolveColor, sameSource,
 } from './util.js';
 import { isText } from './changes.js';
 import { firstFamily, googleFamilies, googleReady, googleStyles, loadGoogle, loadLocal, localFamilies, localStatus, localStyles, useFont } from './fonts.js';
@@ -918,7 +918,30 @@ export function createPanel(ctx) {
     }
   }
 
+  // A layer whose size comes from a wrapper Layers skips (util.js passThrough): resizing it
+  // resizes the wrapper, since on screen the two are one layer.
+  function sizeHolder(el, axis) {
+    let t = el;
+    for (let p = t.parentElement; p && passThrough(p) && follows(t, p, axis); p = p.parentElement) t = p;
+    return t;
+  }
+  // Does `el` take its size on `axis` from `p`? Grow p for one measurement and see.
+  function follows(el, p, axis) {
+    const dim = axis === 'width' ? 'offsetWidth' : 'offsetHeight';
+    if (Math.abs(el[dim] - p[dim]) > 1) return false;
+    const props = [axis, `max-${axis}`];
+    const saved = props.map((q) => [q, p.style.getPropertyValue(q), p.style.getPropertyPriority(q)]);
+    const before = el[dim];
+    p.style.setProperty(`max-${axis}`, 'none', 'important');
+    p.style.setProperty(axis, `${p[dim] + 20}px`, 'important');
+    const grew = el[dim] - before;
+    for (const [q, v, prio] of saved) { if (v) p.style.setProperty(q, v, prio); else p.style.removeProperty(q); }
+    if (p.getAttribute('style') === '') p.removeAttribute('style');
+    return grew > 10;
+  }
   function setSize(axis, text) {
+    const holder = sizeHolder(sel(), axis);
+    if (holder !== sel()) return withEl(holder, () => setSize(axis, text), state.scope);
     const el = sel();
     if (getComputedStyle(el).display === 'inline') apply('display', 'inline-block'); // inline ignores width/height
     if (isNumber(String(text))) {
