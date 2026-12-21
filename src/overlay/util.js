@@ -42,6 +42,14 @@ export const negGap = (el) => {
 export const NEG_GAP_CSS = Object.values(NEG_SIDE)
   .map((s) => `[style*="--em-gap-${s}"] > :not(:first-child) { margin-${s}: var(--em-gap-${s}) !important; }`).join('\n');
 
+// A tooltip only while the text is cut off, so it never repeats what's on screen.
+// text: the whole text; box: the element that ellipsizes; extra: added always (a reason).
+export function titleWhenCut(el, text = () => el.textContent, box = el, extra = () => '') {
+  el.addEventListener('pointerenter', () => {
+    const cut = box.scrollWidth > box.clientWidth + 0.5;
+    el.title = (cut ? text() : '') + (cut && extra() ? ' · ' : '') + extra();
+  });
+}
 export const fmt = (n) => String(Math.round(n * 10) / 10);
 export const num = (v) => {
   const n = parseFloat(v);

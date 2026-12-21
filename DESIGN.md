@@ -38,6 +38,14 @@ The user's taste, written down so it isn't re-corrected. These rules cover Edit 
   <!-- 2026-11-25: after the Geist switch, "we need spacing pass. especially for [the Canvas panel], this is way too tight" → picked "Grouped" over "Current"/"Airy" in a side-by-side of the real panel (fields, row gaps and width unchanged) -->
   Checked by `tests/polish1.mjs` › "panel density".
 
+- **Measured evenness (the polish audit, 2026-12-20).** Every control has the same space at both ends and its content on one centre line, measured at 2× (text by its box, like Figma; icons by what's drawn). Checked across the whole UI by `tests/polish.mjs`; a 1px difference fails, under 1.5px between a glyph and text is only noted.
+  - Spacing is on a 2px scale: 2, 4, 6 … 16, then 20 and 24. No 1/3/5/7/9px nudges.
+  - Icons at the right ends of rows form one column: 24px slots in the panel, 22px slots in Layers (the header's icon too).
+  - Inside a field, a leading label (icon or letter) starts 6px in and a trailing chevron ends 7px from the end, the same in every field and dropdown.
+  - Menu rows are 28px everywhere (zoom, right-click, every dropdown); a shortcut chip sits on its label's centre line.
+  - A tooltip only appears when the text is cut off; it never repeats what's on screen (`titleWhenCut` in util.js).
+  <!-- 2026-12-20: "The Edit pill had 14px on one end and 17px on the other, and I want that level of sloppiness gone everywhere. Measure, don't eyeball" -->
+
 ## Interaction
 
 - **Every element an action will affect is drawn with the exact selection frame:**

@@ -14,7 +14,8 @@ Figma is the reference for every behavior. Where a live web page can't work like
 
 **Items 1–10 are done (2026-11-24). What to do next is the user's call: see "Choose next" further down.** The sections below are the history of how each part was planned and built.
 
-### Polish audit (agreed with the user 2026-12-20; next, in a new chat)
+### Polish audit: done 2026-12-20 (`tests/polish.mjs`, clean; details in docs/process-log.md)
+The plan as agreed, kept for the record:
 The user, after a pill with 14 vs 17px at its ends: "this is terrible. we need to be so much better and cleaner all around". The pill is fixed and measured (`tests/pillinset.mjs`); now the same for the whole UI:
 1. **A measuring test** (`tests/polish.mjs`, sample copy 5390): walk every control in every state (pill off/on/pushing; toolbar; panel sections with a frame, text, an image, several selected, nothing selected; Layers rows incl. hover, selected, marks; every menu and popover; the Push dialog; the right-click menu; toasts) and flag: unequal space at the two ends of a control or row (ink to edge, like pillinset), content off-centre vertically, icons not on the same baseline/size in a row, text cut off, things that overlap, spacing that isn't on DESIGN.md's scale, redundant tooltips/labels. Report as a list, file + selector + numbers.
 2. **2× screenshots of each surface**, read back against DESIGN.md (the polish-check skill can help).

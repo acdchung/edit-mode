@@ -6,7 +6,7 @@
 // `changes.set(...)`, which previews the edit as an inline style.
 
 import {
-  ATTR, NOT_LAYER, box, colorFromText, describe, family, fmt, isNumber, negGap, num, onCanvas, parseColor, parseSrc, passThrough, placedOf, resolveColor, sameSource,
+  ATTR, NOT_LAYER, box, colorFromText, describe, family, fmt, isNumber, negGap, num, onCanvas, parseColor, parseSrc, passThrough, placedOf, resolveColor, sameSource, titleWhenCut,
 } from './util.js';
 import { isText } from './changes.js';
 import { firstFamily, googleFamilies, googleReady, googleStyles, loadGoogle, loadLocal, localFamilies, localStatus, localStyles, useFont } from './fonts.js';
@@ -773,6 +773,7 @@ export function createPanel(ctx) {
       }
     }
     fields.push(refreshRow);
+    row.refresh = refreshRow;
     return row;
   }
 
@@ -955,6 +956,7 @@ export function createPanel(ctx) {
   const header = h('div', 'ph');
   const nameRow = h('div', 'ph-row');
   const nameEl = h('div', 'ph-name');
+  titleWhenCut(nameEl);
   const openBtn = h('a', 'icon', ICON.open);
   openBtn.title = 'Open in VS Code';
   openBtn.setAttribute('aria-label', 'Open in VS Code');
@@ -2069,6 +2071,7 @@ export function createPanel(ctx) {
         node.dataset.i = i;
         return node;
       }));
+      for (const r of [solidRow, ...stopRows]) r.refresh(true); // they skipped filling in while off the page
     } else if (!layerList.hidden) {
       for (const r of layerList.querySelectorAll(':scope > .flrow')) r.querySelector('.thumb').style.background = model[+r.dataset.i]?.value || '';
     }
@@ -2742,7 +2745,7 @@ export function createPanel(ctx) {
     if (range && el) {
       column.hidden = false;
       const words = range.text().replace(/\s+/g, ' ').trim();
-      nameEl.textContent = nameEl.title = 'Selected words';
+      nameEl.textContent = 'Selected words';
       metaEl.textContent = `“${words.length > 28 ? words.slice(0, 28) + '…' : words}”`;
       metaEl.title = words;
       openBtn.hidden = copyBtn.hidden = scopeSeg.hidden = true;
@@ -2752,7 +2755,6 @@ export function createPanel(ctx) {
     if (many() && el) {
       column.hidden = false;
       nameEl.textContent = `${state.multi.length} selected`;
-      nameEl.title = nameEl.textContent;
       const parents = new Set(state.multi.map((x) => x.parentElement));
       metaEl.textContent = parents.size === 1 ? `in ${describe(state.multi[0].parentElement)}` : `in ${parents.size} containers`;
       metaEl.title = '';
@@ -2772,7 +2774,6 @@ export function createPanel(ctx) {
     const newRoot = el.closest('[data-em-new]');
     const isNew = newRoot ? newRoot.dataset.emNew : null;
     nameEl.textContent = !isNew ? describe(el) : newRoot === el ? `new ${el.tagName.toLowerCase()} #${isNew}` : `${describe(el)} in new #${isNew}`;
-    nameEl.title = nameEl.textContent;
     metaEl.textContent = isNew ? 'added · not in code yet' : src
       ? `${src.file.split('/').pop()}:${src.line}` + (own ? '' : ' (parent)') +
         (instances.length > 1 ? `  ·  ${instances.indexOf(el) + 1} of ${instances.length}` : '')
@@ -2782,7 +2783,7 @@ export function createPanel(ctx) {
     const placed = placedOf(el);
     if (onCanvas(el) || placed) { // on the design canvas (or a design moved onto the page): its kind (or the copy's tag) and where it lives
       const kind = { frame: 'Frame', rectangle: 'Rectangle', ellipse: 'Ellipse', text: 'Text', image: 'Image', group: 'Group' }[el.dataset.emKind];
-      nameEl.textContent = nameEl.title = el.dataset.emName || kind || describe(el);
+      nameEl.textContent = el.dataset.emName || kind || describe(el);
       const from = parseSrc((el.dataset.emFrom || '').replace(/#\d+$/, ''));
       metaEl.textContent = placed ? 'design on the page · not in code yet'
         : from ? `copy of ${from.file.split('/').pop()}:${from.line} · on the canvas` : 'on the canvas · not pushed';

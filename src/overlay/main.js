@@ -3,7 +3,7 @@
 // and its CSS can't touch the app.
 
 import { STYLES } from './styles.js';
-import { ATTR, CANVAS_ATTR, NEG_GAP_CSS, NOT_LAYER, box, groupBox, outline, canvasArea, describe, family, friendlyName, num, onCanvas, parseColor, passThrough, resolveColor, placedDesigns, placedOf, PLACED_ATTR, sameSource, view, visualKids, visualParent } from './util.js';
+import { ATTR, CANVAS_ATTR, NEG_GAP_CSS, NOT_LAYER, box, groupBox, outline, canvasArea, describe, family, friendlyName, titleWhenCut, num, onCanvas, parseColor, passThrough, resolveColor, placedDesigns, placedOf, PLACED_ATTR, sameSource, view, visualKids, visualParent } from './util.js';
 import { createCanvas } from './canvas.js';
 import { createChanges, editsRich, isRich, isText } from './changes.js';
 const editable = (el) => isText(el) || isRich(el); // a text layer: plain, or with styled words inside (10a)
@@ -631,7 +631,7 @@ function init() {
       wrap.append(ul, more);
       return wrap;
     };
-    const plainRow = (c) => { const li = h('li'); li.textContent = li.title = c.text ?? describeChange(c); return li; };
+    const plainRow = (c) => { const li = h('li'); li.textContent = c.text ?? describeChange(c); titleWhenCut(li); return li; };
     const hexOf = (v) => parseColor(resolveColor(v))?.hex.toUpperCase() ?? v;
     const describeVar = (v) => v.added ? `New variable ${v.name}  ${hexOf(v.value)}` : `${v.name}  ${hexOf(v.from)} → ${hexOf(v.value)}`;
     const blocks = [];
@@ -654,8 +654,9 @@ function init() {
         const block = listBlock(r.changes, (c) => {
           const li = h('li', c.conflict ? 'conflict' : '');
           const text = h('span', 'text');
-          const paint = () => { text.textContent = describeChange(c); li.title = text.textContent + (c.conflict ? ` · also changed differently in ${c.conflict}` : ''); };
+          const paint = () => { text.textContent = describeChange(c); };
           paint();
+          titleWhenCut(li, () => text.textContent, text, () => (c.conflict ? `also changed differently in ${c.conflict}` : ''));
           li.append(text);
           if (c.count > 1 && c.source && !/^(insert|group)$/.test(c.kind)) { // a repeated item: this one, or all of them
             const sc = h('button', 'scope');
@@ -836,7 +837,9 @@ function init() {
       if (!p) return c;
       if (p.a === 0) return 'none';
       return p.a === 1 ? p.hex : `${p.hex} ${Math.round(p.a * 100)}%`;
-    });
+    })
+      .replace(/url\([^)]*\)/g, 'image') // a data URL is hundreds of characters
+      .replace(/(?:repeating-)?(linear|radial|conic)-gradient\([^)]*\)/g, (_, k) => `${k === 'conic' ? 'angular' : k} gradient`); // the panel's names
     return s.length > 40 ? s.slice(0, 39) + '…' : s;
   };
   const PIN = { h: { start: 'left', end: 'right', both: 'left and right', center: 'centered', scale: 'scaling' }, v: { start: 'top', end: 'bottom', both: 'top and bottom', center: 'centered', scale: 'scaling' } };
